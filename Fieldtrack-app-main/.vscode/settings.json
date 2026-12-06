@@ -1,0 +1,11 @@
+{
+  "dart.flutterSdkPaths": [],
+  "files.exclude": {
+    "**/.dart_tool": false,
+    "**/build": true
+  },
+  "search.exclude": {
+    "**/build": true,
+    "**/.dart_tool": true
+  }
+}

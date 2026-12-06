@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Employee · Chrome (DEMO_MODE)",
+      "request": "launch",
+      "type": "dart",
+      "cwd": "${workspaceFolder}/apps/employee",
+      "program": "lib/main.dart",
+      "args": [
+        "-d",
+        "chrome",
+        "--dart-define=DEMO_MODE=true",
+        "--dart-define=FACE_VERIFY_URL=http://127.0.0.1:8088"
+      ]
+    },
+    {
+      "name": "Employee · Chrome (dart_defines.json)",
+      "request": "launch",
+      "type": "dart",
+      "cwd": "${workspaceFolder}/apps/employee",
+      "program": "lib/main.dart",
+      "toolArgs": [
+        "--dart-define-from-file=dart_defines.json"
+      ],
+      "args": ["-d", "chrome"]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+name: employee
+description: FieldTrack employee Flutter app (Android APK + installable PWA) with face recognition.
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.5.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  geolocator: ^13.0.2
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
+  supabase_flutter: ^2.8.0
+  file_picker: ^8.1.7
+  image_picker: ^1.1.2
+  file_saver: ^0.7.0
+  permission_handler: ^11.3.1
+  http: ^1.2.2
+  url_launcher: ^6.3.1
+  ft_core:
+    path: ../../packages/ft_core
+  ft_supabase:
+    path: ../../packages/ft_supabase
+  ft_face:
+    path: ../../packages/ft_face
+  ft_ui:
+    path: ../../packages/ft_ui
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    # Face bridge (WebView). Everything the check-in needs is bundled so it works offline
+    # and never depends on a CDN: engine + the 3 models actually used (detector, landmarks,
+    # recognition). The unused SSD model is intentionally NOT bundled (saves ~5.6 MB).
+    - assets/face_bridge/index.html
+    - assets/face_bridge/common.js
+    - assets/face_bridge/face_logic.js
+    - assets/face_bridge/face-api.js
+    - assets/face_bridge/models/tiny_face_detector_model-weights_manifest.json
+    - assets/face_bridge/models/tiny_face_detector_model.bin
+    - assets/face_bridge/models/face_landmark_68_model-weights_manifest.json
+    - assets/face_bridge/models/face_landmark_68_model.bin
+    - assets/face_bridge/models/face_recognition_model-weights_manifest.json
+    - assets/face_bridge/models/face_recognition_model.bin

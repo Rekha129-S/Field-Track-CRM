@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>FieldTrack Face Bridge</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b1220; color: #e2e8f0; font-family: system-ui, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    .wrap { display: flex; flex-direction: column; height: 100%; padding: 8px; box-sizing: border-box; gap: 8px; }
+    .video-wrap { flex: 1 1 auto; min-height: 160px; background: #020617; border-radius: 12px; overflow: hidden; position: relative; border: 1px solid #1e293b; }
+    video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); background: #000; }
+    .frame-guide { position: absolute; inset: 5% 13%; border: 2px solid rgba(52, 211, 153, .8); border-radius: 46% 46% 30% 30%; box-shadow: 0 0 0 999px rgba(2, 6, 23, .16); pointer-events: none; }
+    #status { font-size: 14px; font-weight: 600; line-height: 1.35; padding: 10px 12px; border-radius: 8px; background: #1e293b; flex: 0 0 auto; text-align: center; }
+    #status.ok { background: #064e3b; }
+    #status.warn { background: #78350f; }
+    #status.bad { background: #7f1d1d; }
+    #captureBtn { appearance: none; border: 0; border-radius: 10px; padding: 12px 14px; font-size: 14px; font-weight: 600; cursor: pointer; background: #059669; color: #fff; flex: 0 0 auto; }
+    #captureBtn:disabled { opacity: 0.45; cursor: not-allowed; background: #334155; }
+    #captureBtn.hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="video-wrap">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="frame-guide" aria-hidden="true"></div>
+    </div>
+    <div id="status" role="status" aria-live="polite">Starting camera…</div>
+    <button id="captureBtn" type="button" disabled>Capture face (5 samples)</button>
+  </div>
+  <script src="face_logic.js"></script>
+  <script src="common.js"></script>
+  <script>
+    const { MSG, assessFrame, iou, captureGuidedPoses } = FtFaceLogic;
+    const video = document.getElementById("video");
+    const statusEl = document.getElementById("status");
+    const captureBtn = document.getElementById("captureBtn");
+
+    function setStatus(msg, kind) {
+      statusEl.textContent = msg;
+      statusEl.className = kind || "info";
+      try { postToFlutter({ type: "status", message: msg, kind: kind || "info" }); } catch (_) {}
+    }
+
+    function fail(message) {
+      if (failureReported) return;
+      failureReported = true;
+      setStatus(message, "bad");
+      postToFlutter({ type: "error", message });
+    }
+
+    // Blink liveness is used for attendance verification, never face enrollment.
+    function readConfigFromQuery() {
+      const q = new URLSearchParams(location.search);
+      return {
+        mode: q.get("mode") || "verify",
+        requireBlink: q.get("requireBlink") !== "false",
+        sampleCount: parseInt(q.get("sampleCount") || "4", 10) || 4,
+        autostart: q.get("autostart") !== "0",
+        messageToken: q.get("messageToken") || "",
+      };
+    }
+    window.FT_FACE_CONFIG = Object.assign(
+      { mode: "verify", sampleCount: 4, autostart: true },
+      readConfigFromQuery(),
+      window.FT_FACE_CONFIG || {}
+    );
+
+    let prepared = false;
+    let starting = false;
+    let capturing = false;
+    let captureSucceeded = false;
+    let failureReported = false;
+
+    const SCAN_TIMEOUT_MS = 45000;
+    const POSE_HINTS = {
+      front: "Face forward and hold still",
+      left: "Turn your head slightly to your left",
+      right: "Turn your head slightly to your right",
+      up: "Tilt your chin slightly up",
+    };
+
+    // Wait until the camera frames are live and a *good* face is stable for 2 frames.
+    // Returns {face, brightness} or throws on timeout.
+    async function waitForStableFace(timeoutMs) {
+      const startedAt = Date.now();
+      let prev = null;
+      let stableCount = 0;
+      while (Date.now() - startedAt < timeoutMs) {
+        if (document.hidden) { await sleep(250); continue; }
+        if (video.readyState < 2 || !video.videoWidth) {
+          setStatus("Waiting for camera…", "warn");
+          await sleep(120);
+          continue;
+        }
+        const dets = await quickDetect(video);
+        const frame = { width: video.videoWidth, height: video.videoHeight };
+        const verdict = assessFrame(dets, frame, dets.length ? frameBrightness(video) : null);
+        if (!verdict.ok) {
+          prev = null; stableCount = 0;
+          setStatus(verdict.message, "warn");
+          await sleep(40);
+          continue;
+        }
+        stableCount = prev && iou(prev.box, verdict.face.box) >= FtFaceLogic.LIMITS.stableIou ? stableCount + 1 : 1;
+        prev = verdict.face;
+        setStatus(MSG.DETECTING, "info");
+        if (stableCount >= 2) return verdict.face;
+        await sleep(20);
+      }
+      throw new Error("No face was detected. Face the camera in good light and try again.");
+    }
+
+    // Blink challenge. Runs landmarks on every frame, feeds the EAR into the blink state
+    // machine and also tracks identity drift (descriptor before vs after the blink) so the
+    // face cannot be swapped mid-challenge. Throws a user-readable Error on timeout.
+    const LIVENESS_TIMEOUT_MS = 15000;
+    async function runLiveness(firstFace) {
+      const detector = FtFaceLogic.createBlinkDetector();
+      const startedAt = Date.now();
+      let blinkedAt = 0;
+      let openAfterBlink = 0;
+      let lastEvidenceState = null;
+      const livenessFramesBase64 = [];
+      while (Date.now() - startedAt < LIVENESS_TIMEOUT_MS) {
+        if (document.hidden) { await sleep(250); continue; }
+        const lm = await quickLandmarks(video);
+        const t = Date.now() - startedAt;
+        if (!lm) { setStatus(MSG.POSITION, "warn"); await sleep(30); continue; }
+        const ear = FtFaceLogic.faceEar(lm.points);
+        const frame = { width: video.videoWidth, height: video.videoHeight };
+        const verdict = assessFrame([{ score: lm.score, box: lm.box }], frame, null);
+        if (!verdict.ok) { setStatus(verdict.message, "warn"); await sleep(30); continue; }
+        const res = detector.update(ear, t);
+        if ((res.state === "open" || res.state === "closed") &&
+            res.state !== lastEvidenceState && livenessFramesBase64.length < 40) {
+          livenessFramesBase64.push(capturePhotoBase64(video));
+          lastEvidenceState = res.state;
+        }
+        if (detector.baseline === null) setStatus(MSG.BLINK, "info");
+        else if (res.blinked) { blinkedAt = Date.now(); setStatus(MSG.BLINK_OK, "ok"); }
+        else if (detector.blinks === 0) setStatus(MSG.BLINK, "info");
+        if (detector.blinks >= FtFaceLogic.LIVENESS.requiredBlinks) {
+          // Need eyes clearly open again before the descriptor frame is taken.
+          if (res.state === "open") openAfterBlink++; else openAfterBlink = 0;
+          if (openAfterBlink >= 2 || Date.now() - blinkedAt > 1500) {
+            return {
+              evidence: detector.evidence(Date.now() - startedAt),
+              framesBase64: livenessFramesBase64,
+            };
+          }
+        }
+        await sleep(15);
+      }
+      throw new Error("Liveness check failed. Face the camera and blink once, then try again.");
+    }
+
+    async function runVerify() {
+      setStatus(MSG.POSITION, "info");
+      await waitForStableFace(SCAN_TIMEOUT_MS);
+      // Descriptor BEFORE the challenge (identity anchor).
+      const before = await computeDescriptor(video);
+      if (!before) throw new Error("Could not read your face clearly. Hold still and try again.");
+      let after = before;
+      let liveness = {};
+      let livenessFramesBase64 = [];
+      if (window.FT_FACE_CONFIG.requireBlink !== false) {
+        const challenge = await runLiveness();
+        liveness = challenge.evidence;
+        livenessFramesBase64 = challenge.framesBase64;
+        // Descriptor AFTER the blink, eyes open. This is the one that is verified.
+        after = null;
+        for (let i = 0; i < 6 && !after; i++) { after = await computeDescriptor(video); if (!after) await sleep(80); }
+        if (!after) throw new Error("Could not read your face clearly. Hold still and try again.");
+        const drift = FtFaceLogic.descriptorDistance(before.descriptor, after.descriptor);
+        if (!(drift <= 0.5)) throw new Error("The face changed during the check. Please try again.");
+        liveness.identity_drift = Number(drift.toFixed(4));
+      }
+      return finishVerify(after, liveness, livenessFramesBase64);
+    }
+
+    function finishVerify(r, liveness, livenessFramesBase64) {
+      const photoBase64 = capturePhotoBase64(video);
+      captureSucceeded = true;
+      setStatus(MSG.VERIFYING, "info");
+      postToFlutter({ type: "descriptor", descriptor: r.descriptor, photoBase64, liveness, livenessFramesBase64 });
+      stopCamera();
+    }
+
+    async function runEnroll() {
+      setStatus(MSG.POSITION, "info");
+      await waitForStableFace(30000);
+      const samples = await captureGuidedPoses({
+        detect: async () => {
+          if (document.hidden || video.readyState < 2 || !video.videoWidth) return null;
+          const landmarks = await quickLandmarks(video);
+          if (!landmarks) return null;
+          return {
+            ...landmarks,
+            frame: { width: video.videoWidth, height: video.videoHeight },
+            brightness: frameBrightness(video),
+          };
+        },
+        capture: async () => {
+          const image = capturePhotoBase64(video);
+          const result = await computeDescriptor(video);
+          return result ? { image, descriptor: result.descriptor } : null;
+        },
+        onPose: (pose, index, total) => {
+          setStatus("Pose " + index + "/" + total + ": " + POSE_HINTS[pose], "info");
+        },
+        onStatus: (pose, index, captured) => {
+          setStatus(
+            captured
+              ? "Pose " + index + "/" + FtFaceLogic.ENROLL_POSES.length + " captured"
+              : POSE_HINTS[pose],
+            captured ? "ok" : "warn"
+          );
+        },
+        isPaused: () => document.hidden,
+      });
+      if (
+        samples.length !== FtFaceLogic.ENROLL_POSES.length ||
+        samples.some((sample, index) => sample.pose !== FtFaceLogic.ENROLL_POSES[index])
+      ) {
+        throw new Error("All four guided face angles are required to register.");
+      }
+      captureSucceeded = true;
+      setStatus("Four angles captured. Sending registration to FieldTrack...", "ok");
+      postToFlutter({
+        type: "descriptors",
+        descriptors: samples.map((sample) => sample.descriptor),
+        photoBase64: samples[0].image,
+        sampleImagesBase64: samples.map((sample) => sample.image),
+        samplePoses: samples.map((sample) => sample.pose),
+      });
+      stopCamera();
+    }
+
+    window.ftFaceStart = async function ftFaceStart() {
+      if (prepared || starting) return;
+      starting = true;
+      const cfg = window.FT_FACE_CONFIG || {};
+      const isEnroll = cfg.mode === "enroll";
+      const requireBlink = !isEnroll && cfg.requireBlink !== false;
+      try {
+        if (!window.isSecureContext) throw new Error("Camera needs a secure (HTTPS) page. Please reopen the app.");
+        if (isEnroll || !requireBlink) {
+          captureBtn.classList.remove("hidden");
+          captureBtn.disabled = true;
+          captureBtn.textContent = isEnroll
+            ? "Start guided face scan (4 angles)"
+            : "Capture photo";
+        } else {
+          captureBtn.classList.add("hidden");
+        }
+        // 1. Face engine FIRST (models fully loaded + warmed up) - scanning never starts before this.
+        setStatus("Loading face models…", "info");
+        await ensureFaceApi();
+        await loadModels(setStatus, true, true);
+        // 2. Then the front camera.
+        setStatus("Opening camera…", "info");
+        await startCamera(video);
+        prepared = true;
+        if (isEnroll || !requireBlink) {
+          captureBtn.disabled = false;
+          setStatus(
+            isEnroll
+              ? "Frame your forehead to shoulders inside the guide, then start the scan."
+              : "Camera ready. Center your face, then tap Capture photo.",
+            "ok"
+          );
+        } else {
+          setStatus(MSG.POSITION, "info");
+          window.ftFaceCapture();
+        }
+      } catch (e) {
+        stopCamera();
+        fail(String((e && e.message) || e));
+      } finally {
+        starting = false;
+      }
+    };
+
+    window.ftFaceCapture = async function ftFaceCapture() {
+      if (!prepared || capturing || captureSucceeded) return;
+      const cfg = window.FT_FACE_CONFIG || {};
+      capturing = true;
+      captureBtn.disabled = true;
+      try {
+        if (cfg.mode === "enroll") await runEnroll();
+        else await runVerify();
+      } catch (e) {
+        stopCamera();
+        fail(String((e && e.message) || e));
+      } finally {
+        capturing = false;
+        if (cfg.mode === "enroll") {
+          captureBtn.disabled = !prepared || captureSucceeded;
+          if (captureSucceeded) captureBtn.textContent = "Capture complete";
+        }
+      }
+    };
+
+    captureBtn.addEventListener("click", () => window.ftFaceCapture());
+
+    // A stuck camera/GPU promise must never leave the user on a blank screen.
+    window.addEventListener("unhandledrejection", (ev) => {
+      if (!captureSucceeded) fail("Face engine error: " + String((ev.reason && ev.reason.message) || ev.reason));
+    });
+
+    if (window.FT_FACE_CONFIG.autostart) setTimeout(() => window.ftFaceStart(), 50);
+  </script>
+</body>
+</html>

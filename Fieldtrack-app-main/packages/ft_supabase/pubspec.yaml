@@ -1,0 +1,20 @@
+name: ft_supabase
+description: FieldTrack Supabase auth and table access (existing schema).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  ft_core:
+    path: ../ft_core
+  supabase_flutter: ^2.8.0
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+  flutter_test:
+    sdk: flutter
+  http: ^1.2.2
