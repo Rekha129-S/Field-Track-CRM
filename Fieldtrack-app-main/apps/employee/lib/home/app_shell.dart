@@ -49,15 +49,65 @@ class HorizontalModulesBar extends StatelessWidget {
   }
 }
 
+class FieldTrackMainNavigationBar extends StatelessWidget {
+  const FieldTrackMainNavigationBar({
+    super.key,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+
+  @override
+  Widget build(BuildContext context) => NavigationBar(
+        height: 66,
+        selectedIndex: selectedIndex,
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFE2EAFF),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        onDestinationSelected: onDestinationSelected,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.people_outline_rounded),
+            selectedIcon: Icon(Icons.people_rounded),
+            label: 'Leads',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.place_outlined),
+            selectedIcon: Icon(Icons.place_rounded),
+            label: 'Visits',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.handshake_outlined),
+            selectedIcon: Icon(Icons.handshake_rounded),
+            label: 'Deals',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view_rounded),
+            label: 'More',
+          ),
+        ],
+      );
+}
+
 class MoreModulesPage extends StatelessWidget {
   const MoreModulesPage({
     super.key,
     required this.modules,
     this.onOpenProfile,
+    this.onNavigate,
   });
 
   final List<ModuleChip> modules;
   final VoidCallback? onOpenProfile;
+  final ValueChanged<int>? onNavigate;
 
   @override
   Widget build(BuildContext context) {
@@ -73,91 +123,197 @@ class MoreModulesPage extends StatelessWidget {
             ),
         ],
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final columns = constraints.maxWidth >= 1000
-              ? 5
-              : constraints.maxWidth >= 600
-                  ? 4
-                  : 3;
-          return GridView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            itemCount: modules.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              mainAxisExtent: 124,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-            ),
-            itemBuilder: (context, index) {
-              final module = modules[index];
-              return Card(
-                margin: EdgeInsets.zero,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(FtTheme.cardRadius),
-                  onTap: module.onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 12,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: FtTheme.emeraldSoft,
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          child: Icon(
-                            module.icon,
-                            color: FtTheme.emeraldDark,
-                            size: 23,
-                          ),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          module.label,
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    color: FtTheme.slate900,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                        ),
-                        if (module.detail != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            module.detail!,
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: FtTheme.slate700,
-                                  fontSize: 10,
-                                ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
+      bottomNavigationBar: MediaQuery.sizeOf(context).width < 600
+          ? FieldTrackMainNavigationBar(
+              selectedIndex: 4,
+              onDestinationSelected: (index) {
+                if (index == 4) return;
+                if (onNavigate != null) {
+                  onNavigate!(index);
+                } else if (index == 0) {
+                  Navigator.of(context).maybePop();
+                }
+              },
+            )
+          : null,
+      body: _MoreModuleGrid(modules: modules),
+    );
+  }
+}
+
+class MoreModulesBottomSheet extends StatelessWidget {
+  const MoreModulesBottomSheet({
+    super.key,
+    required this.modules,
+    this.onOpenProfile,
+  });
+
+  final List<ModuleChip> modules;
+  final VoidCallback? onOpenProfile;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final columns = _moreModuleColumns(size.width);
+    final rows = (modules.length + columns - 1) ~/ columns;
+    final gridHeight = rows == 0 ? 0 : rows * 124 + (rows - 1) * 12 + 36;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final desiredHeight = 92 + gridHeight + bottomInset;
+    final maxHeight = size.height * 0.88;
+    final sheetHeight = desiredHeight < maxHeight ? desiredHeight : maxHeight;
+
+    return SizedBox(
+      height: sheetHeight,
+      child: Material(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(99),
                 ),
-              );
-            },
-          );
-        },
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Close modules',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      color: FtTheme.slate700,
+                    ),
+                    const Expanded(
+                      child: Text(
+                        'Explore FieldTrack',
+                        style: TextStyle(
+                          color: FtTheme.slate900,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (onOpenProfile != null)
+                      FtProfileMenuButton(
+                        displayName: 'Employee',
+                        onOpenProfile: onOpenProfile!,
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: _MoreModuleGrid(
+                  modules: modules,
+                  onSelect: (module) =>
+                      Navigator.of(context).pop<ModuleChip>(module),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
+
+class _MoreModuleGrid extends StatelessWidget {
+  const _MoreModuleGrid({
+    required this.modules,
+    this.onSelect,
+  });
+
+  final List<ModuleChip> modules;
+  final ValueChanged<ModuleChip>? onSelect;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) => GridView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          itemCount: modules.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: _moreModuleColumns(constraints.maxWidth),
+            mainAxisExtent: 124,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+          ),
+          itemBuilder: (context, index) {
+            final module = modules[index];
+            return Card(
+              margin: EdgeInsets.zero,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(FtTheme.cardRadius),
+                onTap:
+                    onSelect == null ? module.onTap : () => onSelect!(module),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 12,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: FtTheme.emeraldSoft,
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(
+                          module.icon,
+                          color: FtTheme.emeraldDark,
+                          size: 23,
+                        ),
+                      ),
+                      const SizedBox(height: 7),
+                      Text(
+                        module.label,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                              color: FtTheme.slate900,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      if (module.detail != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          module.detail!,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: FtTheme.slate700,
+                                    fontSize: 10,
+                                  ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+}
+
+int _moreModuleColumns(double width) => width >= 1000
+    ? 5
+    : width >= 600
+        ? 4
+        : 3;
 
 class FaceActionStrip extends StatelessWidget {
   const FaceActionStrip({

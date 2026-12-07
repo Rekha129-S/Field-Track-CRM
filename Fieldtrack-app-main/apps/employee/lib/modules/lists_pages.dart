@@ -13,6 +13,9 @@ import 'package:latlong2/latlong.dart';
 import 'add_visit_page.dart';
 import 'active_visit_page.dart';
 import 'create_flows.dart';
+import 'create_task_page.dart';
+import '../home/app_shell.dart';
+import 'premium_form_ui.dart';
 import 'visit_route_map.dart';
 
 class TasksPage extends StatefulWidget {
@@ -141,6 +144,21 @@ class _TasksPageState extends State<TasksPage> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: _createTask,
+                    icon: const Icon(Icons.add_task),
+                    label: const Text('Add task'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      textStyle: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 18),
                   if (_error != null) _ErrorCard(message: _error!),
                   Row(
@@ -225,6 +243,14 @@ class _TasksPageState extends State<TasksPage> {
               ),
             ),
     );
+  }
+
+  Future<void> _createTask() async {
+    final created = await Navigator.of(context).push<TaskItem>(
+      MaterialPageRoute(builder: (_) => const CreateTaskPage()),
+    );
+    if (!mounted || created == null) return;
+    await _load();
   }
 
   Future<void> _updateTaskStatus(TaskItem task, String value) async {
@@ -454,88 +480,52 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final visible = _unreadOnly
         ? _items.where((notification) => !notification.isRead).toList()
         : _items;
-    return Scaffold(
-      backgroundColor: FtTheme.slate50,
-      appBar: AppBar(title: const Text('Alerts')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                children: [
-                  _ModuleSummary(
-                    icon: Icons.notifications_active_outlined,
-                    title: 'Notifications',
-                    subtitle: '$unreadCount unread updates',
-                    color: FtTheme.emerald,
-                  ),
-                  const SizedBox(height: 12),
-                  SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('All')),
-                      ButtonSegment(value: true, label: Text('Unread')),
-                    ],
-                    selected: {_unreadOnly},
-                    onSelectionChanged: (selected) =>
-                        setState(() => _unreadOnly = selected.first),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_error != null) _ErrorCard(message: _error!),
-                  if (visible.isEmpty && _error == null)
-                    _EmptyCard(
-                      icon: Icons.notifications_none_rounded,
-                      title: _unreadOnly ? 'All caught up' : 'No notifications',
-                      message: _unreadOnly
-                          ? 'There are no unread notifications.'
-                          : 'New alerts and updates will appear here.',
+    return PremiumFormTheme(
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Alerts')),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : RefreshIndicator(
+                onRefresh: _load,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                  children: [
+                    PremiumFormHeader(
+                      title: 'Your alerts',
+                      subtitle: unreadCount == 0
+                          ? 'You are all caught up with the latest updates.'
+                          : 'You have $unreadCount unread '
+                              '${unreadCount == 1 ? 'update' : 'updates'}.',
+                      icon: Icons.notifications_active_rounded,
+                      badge:
+                          unreadCount == 0 ? 'ALL CLEAR' : '$unreadCount NEW',
                     ),
-                  ...visible.map(
-                    (notification) => Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FtTheme.cardRadius),
-                        side: BorderSide(
-                          color: notification.isRead
-                              ? FtTheme.border
-                              : const Color(0xFFB8CCF2),
-                        ),
+                    const SizedBox(height: 16),
+                    PremiumSectionCard(
+                      title: 'Notifications',
+                      subtitle: 'Updates and activity from your workspace.',
+                      icon: Icons.notifications_outlined,
+                      child: _AlertFilterTabs(
+                        unreadOnly: _unreadOnly,
+                        allCount: _items.length,
+                        unreadCount: unreadCount,
+                        onChanged: (value) =>
+                            setState(() => _unreadOnly = value),
                       ),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        leading: CircleAvatar(
-                          backgroundColor: notification.isRead
-                              ? FtTheme.slate100
-                              : FtTheme.emeraldSoft,
-                          foregroundColor: FtTheme.emeraldDark,
-                          child: Icon(notification.isRead
-                              ? Icons.notifications_none
-                              : Icons.notifications_active),
-                        ),
-                        title: Text(
-                          notification.title,
-                          style: TextStyle(
-                            fontWeight: notification.isRead
-                                ? FontWeight.w600
-                                : FontWeight.w800,
-                          ),
-                        ),
-                        subtitle: Padding(
-                          padding: const EdgeInsets.only(top: 5),
-                          child: Text(
-                            notification.body.isEmpty
-                                ? notification.createdAt
-                                : '${notification.body}\n${notification.createdAt}',
-                          ),
-                        ),
-                        isThreeLine: notification.body.isNotEmpty,
-                        trailing: notification.isRead
-                            ? null
-                            : const Icon(Icons.circle,
-                                size: 9, color: FtTheme.emerald),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      PremiumFormError(message: _error!),
+                    ],
+                    if (visible.isEmpty && _error == null) ...[
+                      const SizedBox(height: 14),
+                      _AlertsEmptyState(allCaughtUp: _unreadOnly),
+                    ],
+                    if (visible.isNotEmpty) const SizedBox(height: 14),
+                    ...visible.map(
+                      (notification) => _AlertNotificationCard(
+                        notification: notification,
                         onTap: notification.isRead
                             ? null
                             : () async {
@@ -557,12 +547,384 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               },
                       ),
                     ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _AlertFilterTabs extends StatelessWidget {
+  const _AlertFilterTabs({
+    required this.unreadOnly,
+    required this.allCount,
+    required this.unreadCount,
+    required this.onChanged,
+  });
+
+  final bool unreadOnly;
+  final int allCount;
+  final int unreadCount;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF0F3FA),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            _AlertFilterTab(
+              label: 'All',
+              count: allCount,
+              icon: Icons.inbox_rounded,
+              selected: !unreadOnly,
+              onTap: () => onChanged(false),
+            ),
+            _AlertFilterTab(
+              label: 'Unread',
+              count: unreadCount,
+              icon: Icons.mark_email_unread_rounded,
+              selected: unreadOnly,
+              onTap: () => onChanged(true),
+            ),
+          ],
+        ),
+      );
+}
+
+class _AlertFilterTab extends StatelessWidget {
+  const _AlertFilterTab({
+    required this.label,
+    required this.count,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(13),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+              decoration: BoxDecoration(
+                color: selected ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(13),
+                boxShadow: selected
+                    ? const [
+                        BoxShadow(
+                          color: Color(0x1217253D),
+                          blurRadius: 8,
+                          offset: Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 17,
+                    color: selected ? premiumFormBlue : premiumFormMuted,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: selected ? premiumFormBlue : premiumFormMuted,
+                        fontSize: 13,
+                        fontWeight:
+                            selected ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? const Color(0xFFEAF0FF)
+                          : const Color(0xFFE3E8F0),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: TextStyle(
+                        color: selected ? premiumFormBlue : premiumFormMuted,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
+          ),
+        ),
+      );
+}
+
+class _AlertNotificationCard extends StatelessWidget {
+  const _AlertNotificationCard({
+    required this.notification,
+    required this.onTap,
+  });
+
+  final NotificationItem notification;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isUnread = !notification.isRead;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      elevation: isUnread ? 1.5 : 0.5,
+      shadowColor: const Color(0x161454D1),
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: isUnread ? const Color(0xFFC9D8F8) : const Color(0xFFE4EAF2),
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  gradient: isUnread
+                      ? const LinearGradient(
+                          colors: [Color(0xFFE7EEFF), Color(0xFFF0ECFF)],
+                        )
+                      : null,
+                  color: isUnread ? null : const Color(0xFFF1F4F8),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Icon(
+                  isUnread
+                      ? Icons.notifications_active_rounded
+                      : Icons.notifications_none_rounded,
+                  color: isUnread ? premiumFormBlue : premiumFormMuted,
+                  size: 23,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            notification.title,
+                            style: TextStyle(
+                              color: premiumFormInk,
+                              fontSize: 14,
+                              height: 1.3,
+                              fontWeight:
+                                  isUnread ? FontWeight.w800 : FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (isUnread) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            width: 8,
+                            height: 8,
+                            margin: const EdgeInsets.only(top: 5),
+                            decoration: const BoxDecoration(
+                              color: premiumFormBlue,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (notification.body.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        notification.body,
+                        style: const TextStyle(
+                          color: premiumFormMuted,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.schedule_rounded,
+                          size: 14,
+                          color: premiumFormMuted,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            notification.createdAt,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: premiumFormMuted,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        if (!isUnread)
+                          const Text(
+                            'READ',
+                            style: TextStyle(
+                              color: premiumFormMuted,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
+}
+
+class _AlertsEmptyState extends StatelessWidget {
+  const _AlertsEmptyState({required this.allCaughtUp});
+
+  final bool allCaughtUp;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(22, 24, 22, 26),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFE2E9F3)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0C17365F),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            SizedBox(
+              width: 108,
+              height: 108,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 100,
+                    height: 100,
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Color(0xFFEAF0FF), Color(0xFFF2EDFF)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  Icon(
+                    allCaughtUp
+                        ? Icons.notifications_none_rounded
+                        : Icons.mark_email_read_rounded,
+                    size: 46,
+                    color: premiumFormBlue,
+                  ),
+                  Positioned(
+                    right: 4,
+                    bottom: 7,
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFE0E7F2)),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x1617253D),
+                            blurRadius: 8,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        allCaughtUp
+                            ? Icons.check_rounded
+                            : Icons.auto_awesome_rounded,
+                        size: 18,
+                        color: premiumFormPurple,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              allCaughtUp ? 'All caught up' : 'No notifications',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: premiumFormInk,
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              allCaughtUp
+                  ? 'There are no unread notifications right now.'
+                  : 'New alerts and updates will appear here.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: premiumFormMuted,
+                fontSize: 13,
+                height: 1.45,
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 class ExpensesPage extends StatefulWidget {
@@ -579,10 +941,14 @@ class _ExpensesPageState extends State<ExpensesPage> {
   List<ExpenseItem> _items = [];
   String? _error;
   bool _loading = true;
+  String _selectedStatus = 'all';
+  late DateTime _selectedMonth;
 
   @override
   void initState() {
     super.initState();
+    final today = DateTime.now();
+    _selectedMonth = DateTime(today.year, today.month);
     _load();
   }
 
@@ -621,21 +987,67 @@ class _ExpensesPageState extends State<ExpensesPage> {
     if (ok == true) _load();
   }
 
+  Future<void> _selectMonth() async {
+    final now = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _selectedMonth,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year, now.month, now.day),
+      initialDatePickerMode: DatePickerMode.year,
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _selectedMonth = DateTime(selected.year, selected.month);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final total = _items.fold<double>(
+    final now = DateTime.now();
+    final isCurrentMonth =
+        _selectedMonth.year == now.year && _selectedMonth.month == now.month;
+    final monthItems = _items.where((expense) {
+      final date = DateTime.tryParse(expense.expenseDate);
+      return date != null &&
+          date.year == _selectedMonth.year &&
+          date.month == _selectedMonth.month;
+    }).toList();
+    final total = monthItems.fold<double>(
       0,
       (sum, expense) => sum + expense.amount,
     );
-    final pending =
-        _items.where((expense) => expense.approvalStatus == 'pending').length;
+    final visible = _selectedStatus == 'all'
+        ? monthItems
+        : monthItems
+            .where(
+              (expense) =>
+                  expense.approvalStatus.toLowerCase() == _selectedStatus,
+            )
+            .toList();
     return Scaffold(
-      backgroundColor: FtTheme.slate50,
-      appBar: AppBar(title: const Text('Expenses')),
-      floatingActionButton: FloatingActionButton.extended(
+      backgroundColor: const Color(0xFFF3F6FB),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF1454D1),
+        foregroundColor: Colors.white,
+        title: const Text(
+          'Expenses',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.arrow_back_rounded),
+        ),
+      ),
+      floatingActionButton: FloatingActionButton(
         onPressed: _add,
-        icon: const Icon(Icons.add),
-        label: const Text('Add expense'),
+        backgroundColor: const Color(0xFF1454D1),
+        foregroundColor: Colors.white,
+        elevation: 5,
+        shape: const CircleBorder(),
+        tooltip: 'Add expense',
+        child: const Icon(Icons.add_rounded, size: 38),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -643,120 +1055,156 @@ class _ExpensesPageState extends State<ExpensesPage> {
               onRefresh: _load,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 100),
                 children: [
-                  _ModuleSummary(
-                    icon: Icons.payments_outlined,
-                    title: 'Expense claims',
-                    subtitle:
-                        '${_items.length} submitted · $pending pending review',
-                    color: FtTheme.emerald,
-                  ),
-                  const SizedBox(height: 12),
-                  FtCard(
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(18, 15, 16, 16),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFDCEEFF), Color(0xFFC9E1FB)],
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
                     child: Row(
                       children: [
-                        const Expanded(
-                          child: Text(
-                            'Total submitted',
-                            style: TextStyle(
-                                color: FtTheme.slate700,
-                                fontWeight: FontWeight.w600),
+                        Container(
+                          width: 52,
+                          height: 58,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD4E8FF),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(
+                            Icons.receipt_long_rounded,
+                            color: Color(0xFF1454D1),
+                            size: 32,
                           ),
                         ),
-                        Text(
-                          '₹${total.toStringAsFixed(2)}',
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                            color: FtTheme.emeraldDark,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_error != null) _ErrorCard(message: _error!),
-                  if (_items.isEmpty && _error == null)
-                    const _EmptyCard(
-                      icon: Icons.receipt_long_outlined,
-                      title: 'No expenses submitted',
-                      message:
-                          'Expense claims you create for a checked-in workday will appear here.',
-                    ),
-                  ..._items.map(
-                    (expense) => Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FtTheme.cardRadius),
-                        side: const BorderSide(color: FtTheme.border),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(15),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                CircleAvatar(
-                                  backgroundColor: FtTheme.emeraldSoft,
-                                  foregroundColor: FtTheme.emeraldDark,
-                                  child: Icon(_expenseIcon(expense.category)),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'My Expenses',
+                                style: TextStyle(
+                                  color: Color(0xFF101820),
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
                                 ),
-                                const SizedBox(width: 11),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                              ),
+                              const SizedBox(height: 4),
+                              InkWell(
+                                onTap: _selectMonth,
+                                borderRadius: BorderRadius.circular(8),
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 3),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(
-                                        _titleCase(expense.category),
+                                        isCurrentMonth
+                                            ? 'This Month'
+                                            : '${_monthLabel(_selectedMonth.month)} ${_selectedMonth.year}',
                                         style: const TextStyle(
-                                            fontWeight: FontWeight.w800),
+                                          color: Color(0xFF536070),
+                                          fontSize: 14,
+                                        ),
                                       ),
-                                      Text(
-                                        expense.expenseDate,
-                                        style: const TextStyle(
-                                            color: FtTheme.slate700,
-                                            fontSize: 12),
+                                      const SizedBox(width: 5),
+                                      const Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        color: Color(0xFF536070),
+                                        size: 20,
                                       ),
                                     ],
                                   ),
                                 ),
-                                _StatusPill(status: expense.approvalStatus),
-                              ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              _expenseCurrency(total),
+                              style: const TextStyle(
+                                color: Color(0xFF101820),
+                                fontSize: 23,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
-                            const SizedBox(height: 12),
-                            Text(expense.description),
-                            const Divider(height: 20),
-                            Row(
-                              children: [
-                                if (expense.receiptPath.isNotEmpty) ...[
-                                  const Icon(Icons.attach_file,
-                                      size: 15, color: Colors.black45),
-                                  const SizedBox(width: 4),
-                                  const Text('Receipt attached',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: FtTheme.slate700,
-                                      )),
-                                  const Spacer(),
-                                ] else
-                                  const Spacer(),
-                                Text(
-                                  '₹${expense.amount.toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ],
+                            const Text(
+                              'Total Expenses',
+                              style: TextStyle(
+                                color: Color(0xFF536070),
+                                fontSize: 12,
+                              ),
                             ),
                           ],
                         ),
-                      ),
+                      ],
                     ),
+                  ),
+                  const SizedBox(height: 18),
+                  if (_error != null) _ErrorCard(message: _error!),
+                  Row(
+                    children: [
+                      for (final filter in const [
+                        (id: 'all', label: 'All'),
+                        (id: 'pending', label: 'Pending'),
+                        (id: 'approved', label: 'Approved'),
+                        (id: 'rejected', label: 'Rejected'),
+                      ])
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: ChoiceChip(
+                              showCheckmark: false,
+                              label: Center(child: Text(filter.label)),
+                              selected: _selectedStatus == filter.id,
+                              onSelected: (_) =>
+                                  setState(() => _selectedStatus = filter.id),
+                              selectedColor: const Color(0xFF1454D1),
+                              backgroundColor: const Color(0xFFE6EAF1),
+                              labelStyle: TextStyle(
+                                color: _selectedStatus == filter.id
+                                    ? Colors.white
+                                    : const Color(0xFF202735),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              shape: const StadiumBorder(),
+                              side: BorderSide.none,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 8,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  if (monthItems.isEmpty && _error == null)
+                    const _EmptyCard(
+                      icon: Icons.receipt_long_outlined,
+                      title: 'No expenses submitted',
+                      message:
+                          'Expenses submitted for this month will appear here.',
+                    ),
+                  if (monthItems.isNotEmpty && visible.isEmpty)
+                    const _EmptyCard(
+                      icon: Icons.filter_alt_off_rounded,
+                      title: 'No matching expenses',
+                      message: 'Try a different approval status filter.',
+                    ),
+                  ...visible.map(
+                    (expense) => _ExpenseListCard(expense: expense),
                   ),
                 ],
               ),
@@ -765,17 +1213,205 @@ class _ExpensesPageState extends State<ExpensesPage> {
   }
 }
 
+class _ExpenseListCard extends StatelessWidget {
+  const _ExpenseListCard({required this.expense});
+
+  final ExpenseItem expense;
+
+  @override
+  Widget build(BuildContext context) {
+    final categoryColor = _expenseColor(expense.category);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      elevation: 1,
+      shadowColor: const Color(0x1410214A),
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE2E7EF)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Container(
+              width: 58,
+              height: 62,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: categoryColor.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Icon(
+                _expenseIcon(expense.category),
+                color: categoryColor,
+                size: 31,
+              ),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _expenseCategoryLabel(expense.category),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF111820),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.calendar_today_rounded,
+                        color: Color(0xFF58616D),
+                        size: 16,
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          _expenseDateLabel(expense.expenseDate),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF505762),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (expense.description.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      expense.description,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF78808A),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  _expenseCurrency(expense.amount),
+                  style: const TextStyle(
+                    color: Color(0xFF111820),
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _ExpenseStatusPill(status: expense.approvalStatus),
+                if (expense.receiptPath.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  const Icon(
+                    Icons.attach_file_rounded,
+                    color: Color(0xFF687384),
+                    size: 15,
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ExpenseStatusPill extends StatelessWidget {
+  const _ExpenseStatusPill({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = status.toLowerCase();
+    final color = switch (normalized) {
+      'approved' => const Color(0xFF168328),
+      'rejected' => const Color(0xFFD52B28),
+      _ => const Color(0xFFDB7100),
+    };
+    final icon = switch (normalized) {
+      'approved' => Icons.check_rounded,
+      'rejected' => Icons.cancel_outlined,
+      _ => Icons.access_time_rounded,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: color, size: 16),
+          const SizedBox(width: 4),
+          Text(
+            _titleCase(normalized),
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Color _expenseColor(String category) => switch (category.toLowerCase()) {
+      'fuel' || 'petrol' => const Color(0xFF1762B2),
+      'food' => const Color(0xFF9A5A24),
+      'travel' => const Color(0xFF7657A5),
+      'hotel' || 'lodging' => const Color(0xFF218C70),
+      _ => const Color(0xFF1454D1),
+    };
+
+String _expenseCategoryLabel(String category) {
+  final normalized = category.toLowerCase();
+  if (normalized == 'fuel') return 'Petrol';
+  if (normalized == 'travel') return 'Travel';
+  return _titleCase(category);
+}
+
+String _expenseCurrency(double amount) =>
+    '₹${amount.toStringAsFixed(amount.truncateToDouble() == amount ? 0 : 2)}';
+
+String _expenseDateLabel(String value) {
+  final date = DateTime.tryParse(value);
+  if (date == null) return value;
+  return '${date.day.toString().padLeft(2, '0')} '
+      '${_monthLabel(date.month).substring(0, 3)} ${date.year}';
+}
+
 class VisitsPage extends StatefulWidget {
   const VisitsPage({
     super.key,
     this.attendanceId,
     this.onOpenProfile,
     this.onNavigate,
+    this.onModuleNavigate,
   });
 
   final String? attendanceId;
   final VoidCallback? onOpenProfile;
   final ValueChanged<int>? onNavigate;
+  final ValueChanged<int>? onModuleNavigate;
 
   @override
   State<VisitsPage> createState() => _VisitsPageState();
@@ -1051,6 +1687,19 @@ class _VisitsPageState extends State<VisitsPage> {
             ),
         ],
       ),
+      bottomNavigationBar: MediaQuery.sizeOf(context).width < 600
+          ? FieldTrackMainNavigationBar(
+              selectedIndex: 2,
+              onDestinationSelected: (index) {
+                if (index == 2) return;
+                if (widget.onModuleNavigate != null) {
+                  widget.onModuleNavigate!(index);
+                } else if (index == 0) {
+                  Navigator.of(context).maybePop();
+                }
+              },
+            )
+          : null,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -2405,14 +3054,14 @@ String _shortDate(String value) {
       '${_monthLabel(date.month).substring(0, 3)} ${date.year}';
 }
 
-class ReportsPage extends StatefulWidget {
-  const ReportsPage({super.key});
+class WorkReportsPage extends StatefulWidget {
+  const WorkReportsPage({super.key});
 
   @override
-  State<ReportsPage> createState() => _ReportsPageState();
+  State<WorkReportsPage> createState() => _WorkReportsPageState();
 }
 
-class _ReportsPageState extends State<ReportsPage> {
+class _WorkReportsPageState extends State<WorkReportsPage> {
   List<ReportItem> _items = [];
   String? _error;
   String? _downloadingId;
@@ -4718,10 +5367,14 @@ IconData _expenseIcon(String category) {
   switch (category.toLowerCase()) {
     case 'travel':
       return Icons.directions_car_outlined;
+    case 'petrol':
     case 'fuel':
       return Icons.local_gas_station_outlined;
     case 'food':
       return Icons.restaurant_outlined;
+    case 'hotel':
+    case 'lodging':
+      return Icons.bed_outlined;
     case 'parking':
       return Icons.local_parking_outlined;
     case 'toll':

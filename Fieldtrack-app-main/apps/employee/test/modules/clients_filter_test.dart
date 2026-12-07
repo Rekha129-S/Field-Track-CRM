@@ -15,6 +15,7 @@ void main() {
       name: 'Nova Traders',
       mobile: '9123456780',
       city: 'Marathahalli',
+      isActive: false,
     );
     final clients = [whitefield, marathahalli];
 
@@ -24,6 +25,8 @@ void main() {
     );
     expect(filterClients(clients, query: 'nova'), [marathahalli]);
     expect(filterClients(clients), clients);
+    expect(filterClients(clients, status: 'active'), [whitefield]);
+    expect(filterClients(clients, status: 'inactive'), [marathahalli]);
   });
 }
 
@@ -32,6 +35,7 @@ DistributorItem _client({
   required String name,
   required String mobile,
   required String city,
+  bool isActive = true,
 }) {
   return DistributorItem(
     id: id,
@@ -40,5 +44,6 @@ DistributorItem _client({
     mobile: mobile,
     address: '',
     city: city,
+    isActive: isActive,
   );
 }

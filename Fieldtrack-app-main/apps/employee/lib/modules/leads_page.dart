@@ -4,7 +4,9 @@ import 'package:ft_supabase/ft_supabase.dart';
 import 'package:ft_ui/ft_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../home/app_shell.dart';
 import 'lists_pages.dart';
+import 'premium_form_ui.dart';
 
 class LeadsPage extends StatefulWidget {
   const LeadsPage({
@@ -722,9 +724,8 @@ class _LeadsPageState extends State<LeadsPage> {
         ],
       ),
       bottomNavigationBar: isMobile
-          ? NavigationBar(
+          ? FieldTrackMainNavigationBar(
               selectedIndex: 1,
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               onDestinationSelected: (index) {
                 if (index == 1) return;
                 final onNavigate = widget.onNavigate;
@@ -734,33 +735,6 @@ class _LeadsPageState extends State<LeadsPage> {
                   Navigator.of(context).maybePop();
                 }
               },
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home_rounded),
-                  label: 'Home',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.people_outline_rounded),
-                  selectedIcon: Icon(Icons.people_rounded),
-                  label: 'Leads',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.place_outlined),
-                  selectedIcon: Icon(Icons.place_rounded),
-                  label: 'Visits',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.handshake_outlined),
-                  selectedIcon: Icon(Icons.handshake_rounded),
-                  label: 'Deals',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.grid_view_outlined),
-                  selectedIcon: Icon(Icons.grid_view_rounded),
-                  label: 'More',
-                ),
-              ],
             )
           : null,
     );
@@ -1140,126 +1114,158 @@ class _LeadEditorPageState extends State<LeadEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: FtTheme.slate50,
-      appBar: AppBar(
-        title: const Text('Create lead'),
-        actions: [
-          if (widget.onOpenProfile != null)
-            FtProfileMenuButton(
-              displayName: FtSupabase.user?.email ?? 'Employee',
-              onOpenProfile: widget.onOpenProfile!,
-            ),
-        ],
-      ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            FtCard(
-              child: Column(
-                children: [
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Customer information',
-                      style: TextStyle(
-                        color: FtTheme.slate900,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+    return PremiumFormTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Create lead'),
+          actions: [
+            if (widget.onOpenProfile != null)
+              FtProfileMenuButton(
+                displayName: FtSupabase.user?.email ?? 'Employee',
+                onOpenProfile: widget.onOpenProfile!,
+              ),
+          ],
+        ),
+        body: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+            children: [
+              const PremiumFormHeader(
+                title: 'Create a lead',
+                subtitle: 'Capture a new opportunity and its contact details.',
+                icon: Icons.person_add_alt_1_rounded,
+                badge: 'CRM',
+              ),
+              const SizedBox(height: 16),
+              PremiumSectionCard(
+                title: 'Client information',
+                subtitle: 'Add the company and primary contact.',
+                icon: Icons.business_center_outlined,
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: _company,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Company / Client *',
+                        prefixIcon: Icon(Icons.business_outlined),
+                      ),
+                      validator: (value) =>
+                          (value == null || value.trim().isEmpty)
+                              ? 'Enter a company or client name'
+                              : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _contact,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Contact name',
+                        prefixIcon: Icon(Icons.person_outline_rounded),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _company,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Company / customer *',
-                    ),
-                    validator: (value) =>
-                        (value == null || value.trim().isEmpty)
-                            ? 'Enter a company or customer name'
-                            : null,
-                  ),
-                  TextFormField(
-                    controller: _contact,
-                    textCapitalization: TextCapitalization.words,
-                    decoration:
-                        const InputDecoration(labelText: 'Contact name'),
-                  ),
-                  TextFormField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Email'),
-                    validator: (value) {
-                      final email = value?.trim() ?? '';
-                      if (email.isNotEmpty &&
-                          !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                              .hasMatch(email)) {
-                        return 'Enter a valid email address';
-                      }
-                      return null;
-                    },
-                  ),
-                  TextFormField(
-                    controller: _phone,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(labelText: 'Phone'),
-                  ),
-                  TextFormField(
-                    controller: _source,
-                    decoration: const InputDecoration(labelText: 'Lead source'),
-                  ),
-                  DropdownButtonFormField<String>(
-                    initialValue: _status,
-                    decoration: const InputDecoration(labelText: 'Status'),
-                    items: _leadStatuses
-                        .map((status) => DropdownMenuItem(
-                              value: status,
-                              child: Text(_title(status)),
-                            ))
-                        .toList(),
-                    onChanged: (value) {
-                      if (value != null) setState(() => _status = value);
-                    },
-                  ),
-                  if (widget.canAssign) ...[
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: _assignedTo,
-                      decoration: const InputDecoration(labelText: 'Assign to'),
-                      items: widget.employees
-                          .map((employee) => DropdownMenuItem(
-                                value: employee.id,
-                                child: Text(employee.label),
-                              ))
-                          .toList(),
-                      onChanged: (value) => setState(() => _assignedTo = value),
+                    TextFormField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        prefixIcon: Icon(Icons.mail_outline_rounded),
+                      ),
+                      validator: (value) {
+                        final email = value?.trim() ?? '';
+                        if (email.isNotEmpty &&
+                            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                .hasMatch(email)) {
+                          return 'Enter a valid email address';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'Phone',
+                        prefixIcon: Icon(Icons.phone_outlined),
+                      ),
                     ),
                   ],
-                  TextFormField(
-                    controller: _notes,
-                    minLines: 3,
-                    maxLines: 5,
-                    decoration: const InputDecoration(labelText: 'Notes'),
-                  ),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: _saving ? null : _save,
-              icon: _saving
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.save_rounded),
-              label: Text(_saving ? 'Saving lead…' : 'Save lead'),
-            ),
-          ],
+              const SizedBox(height: 14),
+              PremiumSectionCard(
+                title: 'Lead details',
+                subtitle: 'Track the source, status, and next steps.',
+                icon: Icons.track_changes_rounded,
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: _source,
+                      decoration: const InputDecoration(
+                        labelText: 'Lead source',
+                        prefixIcon: Icon(Icons.campaign_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: _status,
+                      decoration: const InputDecoration(
+                        labelText: 'Status',
+                        prefixIcon: Icon(Icons.flag_outlined),
+                      ),
+                      items: _leadStatuses
+                          .map((status) => DropdownMenuItem(
+                                value: status,
+                                child: Text(_title(status)),
+                              ))
+                          .toList(),
+                      onChanged: (value) {
+                        if (value != null) setState(() => _status = value);
+                      },
+                    ),
+                    if (widget.canAssign) ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: _assignedTo,
+                        decoration: const InputDecoration(
+                          labelText: 'Assign to',
+                          prefixIcon: Icon(Icons.assignment_ind_outlined),
+                        ),
+                        items: widget.employees
+                            .map((employee) => DropdownMenuItem(
+                                  value: employee.id,
+                                  child: Text(employee.label),
+                                ))
+                            .toList(),
+                        onChanged: (value) =>
+                            setState(() => _assignedTo = value),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _notes,
+                      minLines: 3,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                        labelText: 'Notes',
+                        alignLabelWithHint: true,
+                        prefixIcon: Icon(Icons.notes_rounded),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: PremiumStickyAction(
+          label: 'Save lead',
+          icon: Icons.save_rounded,
+          onPressed: _saving ? null : _save,
+          isLoading: _saving,
         ),
       ),
     );

@@ -12,9 +12,10 @@ import '../location/fieldtrack_gps.dart';
 import 'field_attachment_picker.dart';
 import 'place_geocoding_service.dart';
 import 'place_route_service.dart';
+import 'premium_form_ui.dart';
 import 'visit_route_map.dart';
 
-/// Start a customer visit against today's Present attendance (max 5).
+/// Start a client visit against today's Present attendance (max 5).
 class StartVisitPage extends StatefulWidget {
   const StartVisitPage({
     super.key,
@@ -510,7 +511,7 @@ class _StartVisitPageState extends State<StartVisitPage> {
         longitude < -180 ||
         longitude > 180) {
       setState(() {
-        _error = 'A valid customer latitude and longitude are required.';
+        _error = 'A valid client latitude and longitude are required.';
       });
       return;
     }
@@ -548,7 +549,7 @@ class _StartVisitPageState extends State<StartVisitPage> {
   Future<void> _start() async {
     final d = _selected;
     if (d == null) {
-      setState(() => _error = 'Select a distributor');
+      setState(() => _error = 'Select a client');
       return;
     }
     if (_visitCount >= FtConstants.maxVisitsPerDay) {
@@ -675,203 +676,133 @@ class _StartVisitPageState extends State<StartVisitPage> {
         _employeeLocation ??
         customerLocation;
     final directDistance = _directDistanceMeters;
-    return Scaffold(
-      backgroundColor: FtTheme.slate50,
-      appBar: AppBar(
-        title: const Text('Start visit'),
-        actions: [
-          if (widget.onOpenProfile != null)
-            FtProfileMenuButton(
-              displayName: FtSupabase.user?.email ?? 'Employee',
-              onOpenProfile: widget.onOpenProfile!,
-            ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                FtCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.event_available_outlined,
-                            color: FtTheme.emerald,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Today · $_visitCount/${FtConstants.maxVisitsPerDay}',
-                            style: const TextStyle(
-                              color: FtTheme.slate700,
-                              fontWeight: FontWeight.w700,
+    return PremiumFormTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Start visit'),
+          actions: [
+            if (widget.onOpenProfile != null)
+              FtProfileMenuButton(
+                displayName: FtSupabase.user?.email ?? 'Employee',
+                onOpenProfile: widget.onOpenProfile!,
+              ),
+          ],
+        ),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                children: [
+                  const PremiumFormHeader(
+                    title: 'Start a visit',
+                    subtitle: 'Plan your client route and record the visit.',
+                    icon: Icons.route_rounded,
+                    badge: 'FIELD',
+                  ),
+                  const SizedBox(height: 16),
+                  if (_error != null) ...[
+                    PremiumFormError(message: _error!),
+                    const SizedBox(height: 12),
+                  ],
+                  PremiumSectionCard(
+                    title: 'Visit setup',
+                    subtitle: 'Select a client and plan your route.',
+                    icon: Icons.edit_location_alt_outlined,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.event_available_outlined,
+                              color: FtTheme.emerald,
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      DropdownButtonFormField<DistributorItem>(
-                        initialValue: _selected,
-                        items: _distributors
-                            .map(
-                              (d) => DropdownMenuItem(
-                                value: d,
-                                child: Text('${d.name} (${d.code})'),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Today · $_visitCount/${FtConstants.maxVisitsPerDay}',
+                              style: const TextStyle(
+                                color: FtTheme.slate700,
+                                fontWeight: FontWeight.w700,
                               ),
-                            )
-                            .toList(),
-                        onChanged: _busy
-                            ? null
-                            : (v) {
-                                setState(() {
-                                  _selected = v;
-                                  _setToPlaceFromDistributor(v);
-                                });
-                                _refreshRoadRoute();
-                              },
-                        decoration: const InputDecoration(
-                          labelText: 'Customer',
-                          prefixIcon: Icon(Icons.storefront_outlined),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() => _showAdd = !_showAdd),
-                        child: Text(
-                            _showAdd ? 'Hide add form' : 'Add distributor'),
-                      ),
-                      TextField(
-                        controller: _fromPlaceName,
-                        onChanged: _onFromPlaceQueryChanged,
-                        onTap: () {
-                          _fromPlaceName.selection = TextSelection(
-                            baseOffset: 0,
-                            extentOffset: _fromPlaceName.text.length,
-                          );
-                        },
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          labelText: 'From place',
-                          hintText: 'Search a place or address',
-                          prefixIcon: Icon(Icons.trip_origin),
-                        ),
-                      ),
-                      if (_placeSearching)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 10),
-                          child: Center(
-                            child: SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<DistributorItem>(
+                          initialValue: _selected,
+                          items: _distributors
+                              .map(
+                                (d) => DropdownMenuItem(
+                                  value: d,
+                                  child: Text('${d.name} (${d.code})'),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: _busy
+                              ? null
+                              : (v) {
+                                  setState(() {
+                                    _selected = v;
+                                    _setToPlaceFromDistributor(v);
+                                  });
+                                  _refreshRoadRoute();
+                                },
+                          decoration: const InputDecoration(
+                            labelText: 'Client',
+                            prefixIcon: Icon(Icons.storefront_outlined),
                           ),
                         ),
-                      if (_placeSuggestions.isNotEmpty)
-                        Container(
-                          margin: const EdgeInsets.only(top: 4, bottom: 8),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            border: Border.all(color: FtTheme.border),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            children: _placeSuggestions
-                                .map(
-                                  (place) => ListTile(
-                                    dense: true,
-                                    leading: const Icon(
-                                      Icons.location_on_outlined,
-                                      color: FtTheme.emerald,
-                                    ),
-                                    title: Text(
-                                      place.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    subtitle: Text(
-                                      place.address,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    onTap: () => _selectFromPlace(place),
-                                  ),
-                                )
-                                .toList(),
-                          ),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() => _showAdd = !_showAdd),
+                          child:
+                              Text(_showAdd ? 'Hide add form' : 'Add client'),
                         ),
-                      if (_placeSearchError != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            _placeSearchError!,
-                            style: const TextStyle(
-                              color: Colors.deepOrange,
-                              fontSize: 12,
+                        const Divider(height: 24),
+                        const Row(
+                          children: [
+                            Icon(Icons.alt_route_rounded,
+                                color: premiumFormBlue, size: 19),
+                            SizedBox(width: 8),
+                            Text(
+                              'Journey details',
+                              style: TextStyle(
+                                color: premiumFormInk,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                          ),
+                          ],
                         ),
-                      if (_fromPlaceAddress.text.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            _fromPlaceAddress.text,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: FtTheme.slate700,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      OutlinedButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : () {
-                                FocusScope.of(context).unfocus();
-                                setState(() {
-                                  _selectingOrigin = true;
-                                  _selectingDestination = false;
-                                });
-                              },
-                        icon: const Icon(Icons.map_outlined),
-                        label: const Text('Choose From on map'),
-                      ),
-                      if (_resolvingMapPlace)
-                        const LinearProgressIndicator(minHeight: 2),
-                      ...[
+                        const SizedBox(height: 10),
                         TextField(
-                          controller: _toPlaceName,
-                          onChanged: _onToPlaceQueryChanged,
+                          controller: _fromPlaceName,
+                          onChanged: _onFromPlaceQueryChanged,
                           onTap: () {
-                            _toPlaceName.selection = TextSelection(
+                            _fromPlaceName.selection = TextSelection(
                               baseOffset: 0,
-                              extentOffset: _toPlaceName.text.length,
+                              extentOffset: _fromPlaceName.text.length,
                             );
                           },
                           textCapitalization: TextCapitalization.words,
                           decoration: const InputDecoration(
-                            labelText: 'To place',
+                            labelText: 'From place',
                             hintText: 'Search a place or address',
-                            prefixIcon: Icon(Icons.place_outlined),
+                            prefixIcon: Icon(Icons.trip_origin),
                           ),
                         ),
-                        if (_toPlaceSearching)
+                        if (_placeSearching)
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 10),
                             child: Center(
                               child: SizedBox.square(
                                 dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
                               ),
                             ),
                           ),
-                        if (_toPlaceSuggestions.isNotEmpty)
+                        if (_placeSuggestions.isNotEmpty)
                           Container(
                             margin: const EdgeInsets.only(top: 4, bottom: 8),
                             decoration: BoxDecoration(
@@ -880,7 +811,7 @@ class _StartVisitPageState extends State<StartVisitPage> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Column(
-                              children: _toPlaceSuggestions
+                              children: _placeSuggestions
                                   .map(
                                     (place) => ListTile(
                                       dense: true,
@@ -898,28 +829,28 @@ class _StartVisitPageState extends State<StartVisitPage> {
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                       ),
-                                      onTap: () => _selectToPlace(place),
+                                      onTap: () => _selectFromPlace(place),
                                     ),
                                   )
                                   .toList(),
                             ),
                           ),
-                        if (_toPlaceSearchError != null)
+                        if (_placeSearchError != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(
-                              _toPlaceSearchError!,
+                              _placeSearchError!,
                               style: const TextStyle(
                                 color: Colors.deepOrange,
                                 fontSize: 12,
                               ),
                             ),
                           ),
-                        if (_toPlaceAddress.text.isNotEmpty)
+                        if (_fromPlaceAddress.text.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
-                              _toPlaceAddress.text,
+                              _fromPlaceAddress.text,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -934,257 +865,426 @@ class _StartVisitPageState extends State<StartVisitPage> {
                               : () {
                                   FocusScope.of(context).unfocus();
                                   setState(() {
-                                    _selectingDestination = true;
-                                    _selectingOrigin = false;
+                                    _selectingOrigin = true;
+                                    _selectingDestination = false;
                                   });
                                 },
-                          icon: const Icon(Icons.place_outlined),
-                          label: const Text('Choose To on map'),
-                        ),
-                      ],
-                      if (_showAdd) ...[
-                        TextField(
-                            controller: _code,
-                            decoration:
-                                const InputDecoration(labelText: 'Code')),
-                        TextField(
-                            controller: _name,
-                            decoration:
-                                const InputDecoration(labelText: 'Name')),
-                        TextField(
-                            controller: _mobile,
-                            decoration:
-                                const InputDecoration(labelText: 'Mobile')),
-                        TextField(
-                            controller: _address,
-                            decoration:
-                                const InputDecoration(labelText: 'Address')),
-                        TextField(
-                            controller: _city,
-                            decoration:
-                                const InputDecoration(labelText: 'City')),
-                        TextField(
-                          controller: _latitude,
-                          onChanged: (_) => setState(() {}),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                            signed: true,
-                          ),
-                          decoration:
-                              const InputDecoration(labelText: 'Latitude'),
-                        ),
-                        TextField(
-                          controller: _longitude,
-                          onChanged: (_) => setState(() {}),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                            signed: true,
-                          ),
-                          decoration:
-                              const InputDecoration(labelText: 'Longitude'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => setState(
-                                    () => _selectingDestination = true,
-                                  ),
                           icon: const Icon(Icons.map_outlined),
-                          label: const Text('Choose customer pin on map'),
+                          label: const Text('Choose From on map'),
                         ),
-                        const SizedBox(height: 8),
-                        OutlinedButton(
-                          onPressed: _busy ? null : _addDistributor,
-                          child: const Text('Save distributor'),
-                        ),
-                      ],
-                      const Divider(height: 24),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.my_location,
-                            color: FtTheme.emerald,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _employeeLocation == null
-                                  ? 'Check-in GPS · unavailable'
-                                  : 'Check-in GPS · '
-                                      '${_employeeLocation!.latitude.toStringAsFixed(5)}, '
-                                      '${_employeeLocation!.longitude.toStringAsFixed(5)}',
-                              style: const TextStyle(fontSize: 12),
+                        if (_resolvingMapPlace)
+                          const LinearProgressIndicator(minHeight: 2),
+                        ...[
+                          TextField(
+                            controller: _toPlaceName,
+                            onChanged: _onToPlaceQueryChanged,
+                            onTap: () {
+                              _toPlaceName.selection = TextSelection(
+                                baseOffset: 0,
+                                extentOffset: _toPlaceName.text.length,
+                              );
+                            },
+                            textCapitalization: TextCapitalization.words,
+                            decoration: const InputDecoration(
+                              labelText: 'To place',
+                              hintText: 'Search a place or address',
+                              prefixIcon: Icon(Icons.place_outlined),
                             ),
                           ),
-                          IconButton(
-                            tooltip: 'Refresh live GPS',
-                            onPressed: _locationLoading
+                          if (_toPlaceSearching)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 10),
+                              child: Center(
+                                child: SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_toPlaceSuggestions.isNotEmpty)
+                            Container(
+                              margin: const EdgeInsets.only(top: 4, bottom: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                border: Border.all(color: FtTheme.border),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                children: _toPlaceSuggestions
+                                    .map(
+                                      (place) => ListTile(
+                                        dense: true,
+                                        leading: const Icon(
+                                          Icons.location_on_outlined,
+                                          color: FtTheme.emerald,
+                                        ),
+                                        title: Text(
+                                          place.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        subtitle: Text(
+                                          place.address,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        onTap: () => _selectToPlace(place),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ),
+                          if (_toPlaceSearchError != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                _toPlaceSearchError!,
+                                style: const TextStyle(
+                                  color: Colors.deepOrange,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          if (_toPlaceAddress.text.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                _toPlaceAddress.text,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: FtTheme.slate700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          OutlinedButton.icon(
+                            onPressed: _busy
                                 ? null
-                                : _refreshEmployeeLocation,
-                            icon: _locationLoading
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.refresh_rounded),
+                                : () {
+                                    FocusScope.of(context).unfocus();
+                                    setState(() {
+                                      _selectingDestination = true;
+                                      _selectingOrigin = false;
+                                    });
+                                  },
+                            icon: const Icon(Icons.place_outlined),
+                            label: const Text('Choose To on map'),
                           ),
                         ],
-                      ),
-                      if (_locationError != null)
-                        Text(
-                          _locationError!,
-                          style: const TextStyle(
-                            color: Colors.deepOrange,
-                            fontSize: 12,
+                        if (_showAdd) ...[
+                          const Divider(height: 24),
+                          const Row(
+                            children: [
+                              Icon(Icons.person_add_alt_1_outlined,
+                                  color: premiumFormBlue, size: 19),
+                              SizedBox(width: 8),
+                              Text(
+                                'Add a client',
+                                style: TextStyle(
+                                  color: premiumFormInk,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      if (_selectingOrigin || _selectingDestination) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          _selectingOrigin
-                              ? 'Tap the map to choose the From location.'
-                              : 'Tap the map to choose the To location.',
-                          style: const TextStyle(
-                            color: FtTheme.emerald,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                      if (mapCenter != null) ...[
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          height: 250,
-                          child: VisitRouteMap(
-                            center: mapCenter,
-                            from: routeOrigin,
-                            to: routeDestination,
-                            routePoints: _roadRoute?.points,
-                            selectingDestination:
-                                _selectingDestination || _selectingOrigin,
-                            showDirectLineWhenRouteMissing: false,
-                            onDestinationSelected: _onMapPointSelected,
-                          ),
-                        ),
-                      ] else
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            'Search for a place to open the map, then select a From or customer pin.',
-                            style: TextStyle(color: FtTheme.slate700),
-                          ),
-                        ),
-                      if (_roadRouteLoading)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 8),
-                          child: LinearProgressIndicator(minHeight: 2),
-                        ),
-                      if (_roadRoute case final route?)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            'Road distance · ${_formatDistance(route.distanceMeters)}',
-                            style: const TextStyle(
-                              color: FtTheme.slate900,
-                              fontWeight: FontWeight.w700,
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _code,
+                            decoration: const InputDecoration(
+                              labelText: 'Client code',
+                              prefixIcon: Icon(Icons.tag_outlined),
                             ),
                           ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _name,
+                            decoration: const InputDecoration(
+                              labelText: 'Client name',
+                              prefixIcon: Icon(Icons.business_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _mobile,
+                            decoration: const InputDecoration(
+                              labelText: 'Mobile',
+                              prefixIcon: Icon(Icons.phone_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _address,
+                            decoration: const InputDecoration(
+                              labelText: 'Address',
+                              prefixIcon: Icon(Icons.place_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _city,
+                            decoration: const InputDecoration(
+                              labelText: 'City',
+                              prefixIcon: Icon(Icons.location_city_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _latitude,
+                            onChanged: (_) => setState(() {}),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Latitude',
+                              prefixIcon: Icon(Icons.north_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _longitude,
+                            onChanged: (_) => setState(() {}),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Longitude',
+                              prefixIcon: Icon(Icons.east_outlined),
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => setState(
+                                      () => _selectingDestination = true,
+                                    ),
+                            icon: const Icon(Icons.map_outlined),
+                            label: const Text('Choose client pin on map'),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: _busy ? null : _addDistributor,
+                            child: const Text('Save client'),
+                          ),
+                        ],
+                        const Divider(height: 24),
+                        const Row(
+                          children: [
+                            Icon(Icons.map_outlined,
+                                color: premiumFormBlue, size: 19),
+                            SizedBox(width: 8),
+                            Text(
+                              'Location & route',
+                              style: TextStyle(
+                                color: premiumFormInk,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
                         ),
-                      if (_roadRouteError != null) ...[
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            'Road route unavailable: $_roadRouteError',
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.my_location,
+                              color: FtTheme.emerald,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _employeeLocation == null
+                                    ? 'Check-in GPS · unavailable'
+                                    : 'Check-in GPS · '
+                                        '${_employeeLocation!.latitude.toStringAsFixed(5)}, '
+                                        '${_employeeLocation!.longitude.toStringAsFixed(5)}',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Refresh live GPS',
+                              onPressed: _locationLoading
+                                  ? null
+                                  : _refreshEmployeeLocation,
+                              icon: _locationLoading
+                                  ? const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.refresh_rounded),
+                            ),
+                          ],
+                        ),
+                        if (_locationError != null)
+                          Text(
+                            _locationError!,
                             style: const TextStyle(
                               color: Colors.deepOrange,
                               fontSize: 12,
                             ),
                           ),
-                        ),
-                        if (_directDistanceMeters case final distance?)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
+                        if (_selectingOrigin || _selectingDestination) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _selectingOrigin
+                                ? 'Tap the map to choose the From location.'
+                                : 'Tap the map to choose the To location.',
+                            style: const TextStyle(
+                              color: FtTheme.emerald,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                        if (mapCenter != null) ...[
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            height: 250,
+                            child: VisitRouteMap(
+                              center: mapCenter,
+                              from: routeOrigin,
+                              to: routeDestination,
+                              routePoints: _roadRoute?.points,
+                              selectingDestination:
+                                  _selectingDestination || _selectingOrigin,
+                              showDirectLineWhenRouteMissing: false,
+                              onDestinationSelected: _onMapPointSelected,
+                            ),
+                          ),
+                        ] else
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
                             child: Text(
-                              'Straight-line distance only · '
-                              '${_formatDistance(distance)}',
+                              'Search for a place to open the map, then select a From or client pin.',
+                              style: TextStyle(color: FtTheme.slate700),
+                            ),
+                          ),
+                        if (_roadRouteLoading)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: LinearProgressIndicator(minHeight: 2),
+                          ),
+                        if (_roadRoute case final route?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              'Road distance · ${_formatDistance(route.distanceMeters)}',
                               style: const TextStyle(
                                 color: FtTheme.slate900,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
-                      ],
-                      if (_roadRoute == null &&
-                          _roadRouteError == null &&
-                          !_roadRouteLoading &&
-                          directDistance != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            'Straight-line distance · '
-                            '${_formatDistance(directDistance)}',
-                            style: const TextStyle(
-                              color: FtTheme.slate900,
-                              fontWeight: FontWeight.w700,
+                        if (_roadRouteError != null) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              'Road route unavailable: $_roadRouteError',
+                              style: const TextStyle(
+                                color: Colors.deepOrange,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
+                          if (_directDistanceMeters case final distance?)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                'Straight-line distance only · '
+                                '${_formatDistance(distance)}',
+                                style: const TextStyle(
+                                  color: FtTheme.slate900,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                        ],
+                        if (_roadRoute == null &&
+                            _roadRouteError == null &&
+                            !_roadRouteLoading &&
+                            directDistance != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              'Straight-line distance · '
+                              '${_formatDistance(directDistance)}',
+                              style: const TextStyle(
+                                color: FtTheme.slate900,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        const Divider(height: 24),
+                        const Row(
+                          children: [
+                            Icon(Icons.camera_alt_outlined,
+                                color: premiumFormBlue, size: 19),
+                            SizedBox(width: 8),
+                            Text(
+                              'Visit evidence',
+                              style: TextStyle(
+                                color: premiumFormInk,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
                         ),
-                      if (_visitPhotoBytes case final bytes?) ...[
-                        const SizedBox(height: 12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.memory(
-                            bytes,
-                            height: 180,
-                            fit: BoxFit.cover,
+                        const SizedBox(height: 10),
+                        if (_visitPhotoBytes case final bytes?) ...[
+                          const SizedBox(height: 12),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.memory(
+                              bytes,
+                              height: 180,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() {
+                                      _visitPhoto = null;
+                                      _visitPhotoBytes = null;
+                                    }),
+                            icon: const Icon(Icons.delete_outline),
+                            label: const Text('Remove visit photo'),
+                          ),
+                        ] else
+                          OutlinedButton.icon(
+                            onPressed: _busy ? null : _captureVisitPhoto,
+                            icon: const Icon(Icons.add_a_photo_outlined),
+                            label: const Text('Add a visit photo (optional)'),
+                          ),
+                        TextField(
+                          controller: _remarks,
+                          minLines: 2,
+                          maxLines: 4,
+                          decoration: const InputDecoration(
+                            labelText: 'Visit notes (optional)',
+                            alignLabelWithHint: true,
+                            prefixIcon: Icon(Icons.notes_outlined),
                           ),
                         ),
-                        TextButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() {
-                                    _visitPhoto = null;
-                                    _visitPhotoBytes = null;
-                                  }),
-                          icon: const Icon(Icons.delete_outline),
-                          label: const Text('Remove visit photo'),
-                        ),
-                      ] else
-                        OutlinedButton.icon(
-                          onPressed: _busy ? null : _captureVisitPhoto,
-                          icon: const Icon(Icons.add_a_photo_outlined),
-                          label: const Text('Add a visit photo (optional)'),
-                        ),
-                      TextField(
-                        controller: _remarks,
-                        minLines: 2,
-                        maxLines: 4,
-                        decoration: const InputDecoration(
-                          labelText: 'Visit notes (optional)',
-                          alignLabelWithHint: true,
-                        ),
-                      ),
-                      if (_error != null) ...[
-                        const SizedBox(height: 8),
-                        Text(_error!,
-                            style: const TextStyle(color: Colors.red)),
                       ],
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed:
-                            _busy || _visitCount >= FtConstants.maxVisitsPerDay
-                                ? null
-                                : _start,
-                        child: Text(
-                          _busy ? 'Starting…' : 'Start visit',
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+        bottomNavigationBar: PremiumStickyAction(
+          label: 'Start visit',
+          icon: Icons.play_arrow_rounded,
+          onPressed:
+              _loading || _busy || _visitCount >= FtConstants.maxVisitsPerDay
+                  ? null
+                  : _start,
+          isLoading: _busy,
+        ),
+      ),
     );
   }
 }
@@ -1367,6 +1467,15 @@ class CreateExpensePage extends StatefulWidget {
 }
 
 class _CreateExpensePageState extends State<CreateExpensePage> {
+  static const _categories = [
+    ('travel', 'Travel', Icons.directions_car_outlined),
+    ('food', 'Food', Icons.restaurant_outlined),
+    ('fuel', 'Fuel', Icons.local_gas_station_outlined),
+    ('parking', 'Parking', Icons.local_parking_outlined),
+    ('toll', 'Toll', Icons.toll_outlined),
+    ('other', 'Other', Icons.receipt_long_outlined),
+  ];
+
   String _category = 'travel';
   String _travelMode = 'private';
   final _desc = TextEditingController();
@@ -1377,8 +1486,39 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
   final _dest = TextEditingController();
   bool _busy = false;
   String? _error;
+  XFile? _receipt;
+  Uint8List? _receiptBytes;
 
   bool get _isTravel => _category == 'travel';
+
+  double get _estimatedAmount {
+    if (_isTravel) {
+      return (double.tryParse(_km.text.trim()) ?? 0) *
+          (double.tryParse(_rate.text.trim()) ?? 0);
+    }
+    return double.tryParse(_amount.text.trim()) ?? 0;
+  }
+
+  Future<void> _pickReceipt(ImageSource source) async {
+    try {
+      final receipt = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 85,
+        maxWidth: 1920,
+      );
+      if (receipt == null || !mounted) return;
+      final bytes = await receipt.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _receipt = receipt;
+        _receiptBytes = bytes;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = 'Could not add the receipt image: $error');
+    }
+  }
 
   Future<void> _submit() async {
     final description = _desc.text.trim();
@@ -1405,6 +1545,19 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
       _busy = true;
       _error = null;
     });
+    var receiptPath = '';
+    if (_receipt != null) {
+      try {
+        receiptPath = await uploadFieldPhoto(_receipt!, folder: 'expenses');
+      } catch (error) {
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _error = 'Could not upload the receipt: $error';
+        });
+        return;
+      }
+    }
     final r = await ExpensesRepository().create(
       attendanceId: widget.attendanceId,
       expenseDate: widget.expenseDate,
@@ -1416,6 +1569,7 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
       destination: _dest.text,
       kilometers: kilometers,
       ratePerKm: rate,
+      receiptPath: receiptPath,
     );
     if (!mounted) return;
     r.when(
@@ -1440,165 +1594,322 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: FtTheme.slate50,
-      appBar: AppBar(title: const Text('Add expense')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        children: [
-          FtCard(
-            child: Row(
-              children: [
-                const CircleAvatar(
-                  backgroundColor: FtTheme.emeraldSoft,
-                  foregroundColor: FtTheme.emeraldDark,
-                  child: Icon(Icons.receipt_long_outlined),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'New expense claim',
-                        style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Linked to Present attendance · ${widget.expenseDate}',
-                        style: const TextStyle(
-                          color: FtTheme.slate700,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+    return PremiumFormTheme(
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Add expense')),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          children: [
+            PremiumFormHeader(
+              title: 'New expense claim',
+              subtitle: 'Linked to Present attendance · ${widget.expenseDate}',
+              icon: Icons.receipt_long_rounded,
+              badge: 'EXPENSE',
             ),
-          ),
-          const SizedBox(height: 12),
-          FtCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Expense details',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: _category,
-                  items: const [
-                    DropdownMenuItem(value: 'travel', child: Text('travel')),
-                    DropdownMenuItem(value: 'food', child: Text('food')),
-                    DropdownMenuItem(value: 'fuel', child: Text('fuel')),
-                    DropdownMenuItem(value: 'parking', child: Text('parking')),
-                    DropdownMenuItem(value: 'toll', child: Text('toll')),
-                    DropdownMenuItem(value: 'other', child: Text('other')),
+            const SizedBox(height: 16),
+            if (_error != null) ...[
+              PremiumFormError(message: _error!),
+              const SizedBox(height: 12),
+            ],
+            PremiumSectionCard(
+              title: 'Choose a category',
+              subtitle: 'Select the type of expense you are submitting.',
+              icon: Icons.grid_view_rounded,
+              child: GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1.08,
+                children: [
+                  for (final category in _categories)
+                    _ExpenseCategoryCard(
+                      label: category.$2,
+                      icon: category.$3,
+                      selected: _category == category.$1,
+                      onTap: _busy
+                          ? null
+                          : () => setState(() => _category = category.$1),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            PremiumSectionCard(
+              title: 'Expense details',
+              subtitle: 'Add a clear description and amount breakdown.',
+              icon: Icons.edit_note_rounded,
+              child: Column(
+                children: [
+                  TextField(
+                    controller: _desc,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'Description',
+                      prefixIcon: Icon(Icons.notes_outlined),
+                    ),
+                  ),
+                  if (_isTravel) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: _travelMode,
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'private',
+                          child: Text('Private'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'public',
+                          child: Text('Public'),
+                        ),
+                      ],
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(
+                                () => _travelMode = value ?? 'private',
+                              ),
+                      decoration: const InputDecoration(
+                        labelText: 'Travel mode',
+                        prefixIcon: Icon(Icons.commute_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _start,
+                      decoration: const InputDecoration(
+                        labelText: 'Start location',
+                        prefixIcon: Icon(Icons.trip_origin),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _dest,
+                      decoration: const InputDecoration(
+                        labelText: 'Destination',
+                        prefixIcon: Icon(Icons.place_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _km,
+                      onChanged: (_) => setState(() {}),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Kilometres',
+                        prefixIcon: Icon(Icons.straighten_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _rate,
+                      onChanged: (_) => setState(() {}),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Rate per km (₹)',
+                        prefixIcon: Icon(Icons.currency_rupee_rounded),
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _amount,
+                      onChanged: (_) => setState(() {}),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Amount (₹)',
+                        prefixIcon: Icon(Icons.currency_rupee_rounded),
+                      ),
+                    ),
                   ],
-                  onChanged: _busy
-                      ? null
-                      : (v) => setState(() => _category = v ?? 'travel'),
-                  decoration: const InputDecoration(
-                    labelText: 'Category',
-                    prefixIcon: Icon(Icons.category_outlined),
-                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFEAF1FF), Color(0xFFF0ECFF)],
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _desc,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Description',
-                    prefixIcon: Icon(Icons.notes_outlined),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFDCE5FF)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: premiumFormBlue,
+                    size: 25,
                   ),
-                ),
-                if (_isTravel) ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: _travelMode,
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'private', child: Text('private')),
-                      DropdownMenuItem(value: 'public', child: Text('public')),
-                    ],
-                    onChanged: _busy
-                        ? null
-                        : (v) => setState(() => _travelMode = v ?? 'private'),
-                    decoration: const InputDecoration(
-                      labelText: 'Travel mode',
-                      prefixIcon: Icon(Icons.commute_outlined),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Expense summary',
+                          style: TextStyle(
+                            color: premiumFormInk,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          _isTravel
+                              ? '${_km.text.isEmpty ? '0' : _km.text} km × ₹${_rate.text}'
+                              : _category[0].toUpperCase() +
+                                  _category.substring(1),
+                          style: const TextStyle(
+                            color: premiumFormMuted,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _start,
-                    decoration: const InputDecoration(
-                      labelText: 'Start location',
-                      prefixIcon: Icon(Icons.trip_origin),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _dest,
-                    decoration: const InputDecoration(
-                      labelText: 'Destination',
-                      prefixIcon: Icon(Icons.place_outlined),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _km,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Kilometres',
-                      prefixIcon: Icon(Icons.straighten_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _rate,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Rate per km (₹)',
-                      prefixIcon: Icon(Icons.currency_rupee_rounded),
-                    ),
-                  ),
-                ] else ...[
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _amount,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Amount (₹)',
-                      prefixIcon: Icon(Icons.currency_rupee_rounded),
+                  Text(
+                    '₹${_estimatedAmount.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      color: premiumFormBlue,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 10),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
+            const SizedBox(height: 14),
+            PremiumSectionCard(
+              title: 'Receipt attachment',
+              subtitle: 'Add a receipt photo to support your claim (optional).',
+              icon: Icons.attach_file_rounded,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_receiptBytes case final bytes?) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.memory(
+                        bytes,
+                        height: 190,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _receipt!.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: premiumFormMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Remove receipt',
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() {
+                                    _receipt = null;
+                                    _receiptBytes = null;
+                                  }),
+                          icon: const Icon(Icons.delete_outline_rounded),
+                        ),
+                      ],
+                    ),
+                  ] else
+                    OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _pickReceipt(ImageSource.gallery),
+                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                      label: const Text('Choose receipt image'),
+                    ),
+                  if (_receiptBytes == null) ...[
+                    const SizedBox(height: 4),
+                    TextButton.icon(
+                      onPressed:
+                          _busy ? null : () => _pickReceipt(ImageSource.camera),
+                      icon: const Icon(Icons.photo_camera_outlined),
+                      label: const Text('Take a photo instead'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ],
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _busy ? null : _submit,
-            child: Text(_busy ? 'Saving…' : 'Save expense'),
-          ),
-        ],
+        ),
+        bottomNavigationBar: PremiumStickyAction(
+          label: 'Save expense',
+          icon: Icons.save_rounded,
+          onPressed: _busy ? null : _submit,
+          isLoading: _busy,
+        ),
       ),
     );
   }
+}
+
+class _ExpenseCategoryCard extends StatelessWidget {
+  const _ExpenseCategoryCard({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: selected ? const Color(0xFFEAF0FF) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected ? premiumFormBlue : const Color(0xFFE2E9F3),
+                width: selected ? 1.5 : 1,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  color: selected ? premiumFormBlue : premiumFormMuted,
+                  size: 22,
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? premiumFormBlue : premiumFormInk,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 class CreateLeavePage extends StatefulWidget {

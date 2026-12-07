@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:ft_supabase/ft_supabase.dart';
 import 'package:ft_ui/ft_ui.dart';
 
+import '../home/app_shell.dart';
 import 'clients_page.dart';
 import 'leads_page.dart';
 import 'lists_pages.dart';
@@ -16,10 +17,12 @@ class CrmHubPage extends StatelessWidget {
     super.key,
     this.onOpenProfile,
     this.attendanceId,
+    this.onNavigate,
   });
 
   final VoidCallback? onOpenProfile;
   final String? attendanceId;
+  final ValueChanged<int>? onNavigate;
 
   @override
   Widget build(BuildContext context) => _ModuleHubPage(
@@ -31,7 +34,10 @@ class CrmHubPage extends StatelessWidget {
             title: 'Leads',
             detail: 'Track prospects and follow-ups',
             icon: Icons.business_center_outlined,
-            page: LeadsPage(onOpenProfile: onOpenProfile),
+            page: LeadsPage(
+              onOpenProfile: onOpenProfile,
+              onNavigate: onNavigate,
+            ),
           ),
           _HubSection(
             title: 'Clients',
@@ -46,13 +52,18 @@ class CrmHubPage extends StatelessWidget {
             page: VisitsPage(
               attendanceId: attendanceId,
               onOpenProfile: onOpenProfile,
+              onNavigate: onNavigate,
+              onModuleNavigate: onNavigate,
             ),
           ),
           _HubSection(
             title: 'Deals',
             detail: 'Review your sales pipeline',
             icon: Icons.handshake_outlined,
-            page: DealsPage(onOpenProfile: onOpenProfile),
+            page: DealsPage(
+              onOpenProfile: onOpenProfile,
+              onNavigate: onNavigate,
+            ),
           ),
           _HubSection(
             title: 'Quotations',
@@ -223,9 +234,10 @@ class _HubSectionTile extends StatelessWidget {
 }
 
 class DealsPage extends StatefulWidget {
-  const DealsPage({super.key, this.onOpenProfile});
+  const DealsPage({super.key, this.onOpenProfile, this.onNavigate});
 
   final VoidCallback? onOpenProfile;
+  final ValueChanged<int>? onNavigate;
 
   @override
   State<DealsPage> createState() => _DealsPageState();
@@ -241,7 +253,7 @@ class _DealsPageState extends State<DealsPage> {
   ];
 
   final _search = TextEditingController();
-  final List<_DealPreview> _deals = List.of(_dealPreviews);
+  final List<_DealPreview> _deals = _dealReportStore;
   String _selectedStage = 'all';
 
   @override
@@ -316,6 +328,56 @@ class _DealsPageState extends State<DealsPage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF2F6FF),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF10214A),
+        elevation: 0,
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.arrow_back_rounded),
+        ),
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Deals & Pipeline',
+              style: TextStyle(
+                color: Color(0xFF10214A),
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            Text(
+              'Track your deals and close more business',
+              style: TextStyle(
+                color: Color(0xFF60708E),
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          if (widget.onOpenProfile != null)
+            FtProfileMenuButton(
+              displayName: FtSupabase.user?.email ?? 'Employee',
+              onOpenProfile: widget.onOpenProfile!,
+            ),
+        ],
+      ),
+      bottomNavigationBar: MediaQuery.sizeOf(context).width < 600
+          ? FieldTrackMainNavigationBar(
+              selectedIndex: 3,
+              onDestinationSelected: (index) {
+                if (index == 3) return;
+                if (widget.onNavigate != null) {
+                  widget.onNavigate!(index);
+                } else if (index == 0) {
+                  Navigator.of(context).maybePop();
+                }
+              },
+            )
+          : null,
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       floatingActionButton: SizedBox(
         width: 190,
@@ -336,59 +398,6 @@ class _DealsPageState extends State<DealsPage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 100),
             children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFFFFF),
-                  borderRadius: const BorderRadius.only(
-                    bottomLeft: Radius.circular(18),
-                    bottomRight: Radius.circular(18),
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x120D1D48),
-                      blurRadius: 10,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 22,
-                      backgroundColor: Color(0xFFE7EDFB),
-                      foregroundColor: Color(0xFF1454D1),
-                      child: Icon(Icons.emoji_events_rounded, size: 29),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Deals & Pipeline',
-                            style: TextStyle(
-                              color: Color(0xFF10214A),
-                              fontWeight: FontWeight.w900,
-                              fontSize: 16,
-                            ),
-                          ),
-                          SizedBox(height: 3),
-                          Text(
-                            'Track your deals and close more business',
-                            style: TextStyle(
-                              color: Color(0xFF60708E),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
@@ -867,6 +876,37 @@ class _DealPreview {
   final bool preview;
 }
 
+class DealReportRecord {
+  const DealReportRecord({
+    required this.name,
+    required this.company,
+    required this.stage,
+    required this.value,
+    required this.expectedClose,
+    required this.location,
+  });
+
+  final String name;
+  final String company;
+  final String stage;
+  final double value;
+  final String expectedClose;
+  final String location;
+}
+
+List<DealReportRecord> getDealReportRecords() => _dealReportStore
+    .map(
+      (deal) => DealReportRecord(
+        name: deal.name,
+        company: deal.company,
+        stage: deal.stage,
+        value: deal.value,
+        expectedClose: deal.expectedClose,
+        location: deal.location,
+      ),
+    )
+    .toList();
+
 const _dealPreviews = [
   _DealPreview(
     name: 'Premium Software Package',
@@ -898,6 +938,8 @@ const _dealPreviews = [
     nextStep: 'Reason: Budget constraints',
   ),
 ];
+
+final List<_DealPreview> _dealReportStore = List.of(_dealPreviews);
 
 String _dealStageLabel(String stage) => switch (stage) {
       'prospecting' => 'Prospecting',

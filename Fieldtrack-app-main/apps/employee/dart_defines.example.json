@@ -1,7 +1,7 @@
 {
     "SUPABASE_URL":  "https://ptvcosjlwvvjcxwrdbid.supabase.co",
     "SUPABASE_ANON_KEY":  "sb_publishable_Tx6y-gQfULhwvbz3Y9gV5A_3LR6XIt6",
-    "FACE_VERIFY_URL":  "https://192.168.0.103:8088",
+    "FACE_VERIFY_URL":  "https://192.168.1.192:9443",
     "FACE_REQUIRE_BLINK":  "false",
     "ALLOW_LEGACY_SELFIE":  "true",
     "DEMO_MODE":  "false"

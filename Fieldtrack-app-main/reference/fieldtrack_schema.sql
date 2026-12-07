@@ -735,7 +735,7 @@ grant select, insert on public.attendance to authenticated;
 grant update (check_out, check_out_lat, check_out_lng)
   on public.attendance to authenticated;
 grant select, insert on public.locations to authenticated;
-grant select, update (status) on public.tasks to authenticated;
+grant select, insert, update (status) on public.tasks to authenticated;
 grant select, insert on public.reports to authenticated;
 grant select, insert on public.leave_requests to authenticated;
 grant select, update (is_read) on public.notifications to authenticated;

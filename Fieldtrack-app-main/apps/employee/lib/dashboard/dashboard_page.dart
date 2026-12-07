@@ -23,6 +23,7 @@ import '../modules/crm_hrm_pages.dart';
 import '../modules/leads_page.dart';
 import '../modules/lists_pages.dart';
 import '../modules/quotation_page.dart';
+import '../modules/reports_pages.dart';
 import '../profile/profile_page.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -431,24 +432,35 @@ class _DashboardPageState extends State<DashboardPage> {
     void openQuotations() => unawaited(
           _openModulePage(QuotationCreatorPage(onOpenProfile: openProfile)),
         );
+    late final ValueChanged<int> navigateFromDeals;
+    late final ValueChanged<int> navigateFromLeads;
+    late final ValueChanged<int> navigateFromMore;
     void openDeals() => unawaited(
-          _openModulePage(DealsPage(onOpenProfile: openProfile)),
+          _openModulePage(
+            DealsPage(
+              onOpenProfile: openProfile,
+              onNavigate: navigateFromDeals,
+            ),
+          ),
         );
     void openCrm() => unawaited(
           _openModulePage(
             CrmHubPage(
               onOpenProfile: openProfile,
               attendanceId: _today?.id,
+              onNavigate: navigateFromLeads,
             ),
           ),
         );
     late final ValueChanged<int> navigateFromVisits;
+    late final ValueChanged<int> navigateFromVisitsPage;
     void openVisits() => unawaited(
           _openModulePage(
             VisitsPage(
               attendanceId: _today?.id,
               onOpenProfile: openProfile,
               onNavigate: navigateFromVisits,
+              onModuleNavigate: navigateFromVisitsPage,
             ),
           ),
         );
@@ -580,7 +592,9 @@ class _DashboardPageState extends State<DashboardPage> {
         label: 'Reports',
         detail: 'Your work summaries',
         icon: Icons.bar_chart_rounded,
-        onTap: () => unawaited(_openModulePage(const ReportsPage())),
+        onTap: () => unawaited(
+          _openModulePage(ReportsPage(onOpenProfile: openProfile)),
+        ),
       ),
       if (!isMobile)
         ModuleChip(
@@ -638,28 +652,22 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
       ],
     ];
-    void navigateFromLeads(int index) {
-      Navigator.of(context).pop();
-      switch (index) {
-        case 2:
-          openVisits();
-          break;
-        case 3:
-          openDeals();
-          break;
-        case 4:
-          unawaited(
-            _openModulePage(
-              MoreModulesPage(
-                modules: moreModules,
-                onOpenProfile: openProfile,
-              ),
-            ),
-          );
-          break;
-      }
+    Future<void> showMoreModules() async {
+      final selectedModule = await showModalBottomSheet<ModuleChip>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => MoreModulesBottomSheet(
+          modules: moreModules,
+          onOpenProfile: openProfile,
+        ),
+      );
+      if (!mounted || selectedModule == null) return;
+      selectedModule.onTap();
     }
 
+    void openMore() => unawaited(showMoreModules());
     void openLeads() => unawaited(
           _openModulePage(
             LeadsPage(
@@ -669,28 +677,31 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         );
 
-    navigateFromVisits = (index) {
-      Navigator.of(context).pop();
-      Navigator.of(context).pop();
+    void navigateToMainModule(int index) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
       switch (index) {
+        case 0:
+          break;
         case 1:
           openLeads();
+          break;
+        case 2:
+          openVisits();
           break;
         case 3:
           openDeals();
           break;
         case 4:
-          unawaited(
-            _openModulePage(
-              MoreModulesPage(
-                modules: moreModules,
-                onOpenProfile: openProfile,
-              ),
-            ),
-          );
+          openMore();
           break;
       }
-    };
+    }
+
+    navigateFromLeads = navigateToMainModule;
+    navigateFromVisits = navigateToMainModule;
+    navigateFromVisitsPage = navigateToMainModule;
+    navigateFromDeals = navigateToMainModule;
+    navigateFromMore = navigateToMainModule;
 
     return Scaffold(
       backgroundColor: FtTheme.slate50,
@@ -822,12 +833,18 @@ class _DashboardPageState extends State<DashboardPage> {
               page = MoreModulesPage(
                 modules: moreModules,
                 onOpenProfile: openProfile,
+                onNavigate: navigateFromMore,
               );
               break;
             case 4:
+              if (isMobile) {
+                openMore();
+                return;
+              }
               page = MoreModulesPage(
                 modules: moreModules,
                 onOpenProfile: openProfile,
+                onNavigate: navigateFromMore,
               );
               break;
           }

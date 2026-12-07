@@ -67,6 +67,7 @@ class DistributorItem {
     this.profileImage = '',
     this.additionalInfo = '',
     this.landline = '',
+    this.isActive = true,
   });
 
   final String id;
@@ -81,6 +82,7 @@ class DistributorItem {
   final String profileImage;
   final String additionalInfo;
   final String landline;
+  final bool isActive;
 
   factory DistributorItem.fromJson(Map<String, dynamic> json) =>
       DistributorItem(
@@ -96,6 +98,7 @@ class DistributorItem {
         profileImage: (json['profile_image'] as String?) ?? '',
         additionalInfo: (json['additional_info'] as String?) ?? '',
         landline: (json['landline'] as String?) ?? '',
+        isActive: json['is_active'] as bool? ?? true,
       );
 }
 
@@ -370,6 +373,41 @@ class TasksRepository {
     }
   }
 
+  Future<FtResult<TaskItem>> create({
+    required String title,
+    required String priority,
+    required String dueDate,
+    String notes = '',
+  }) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return const FtErr('Not signed in');
+    final normalizedTitle = title.trim();
+    if (normalizedTitle.isEmpty) return const FtErr('Task title is required');
+    if (!const {'high', 'medium', 'low'}.contains(priority)) {
+      return const FtErr('Choose a valid task priority');
+    }
+    if (DateTime.tryParse(dueDate) == null) {
+      return const FtErr('Choose a valid due date');
+    }
+    try {
+      final row = await _client
+          .from('tasks')
+          .insert({
+            'user_id': uid,
+            'title': normalizedTitle,
+            'priority': priority,
+            'status': 'pending',
+            'due_date': dueDate,
+            'notes': notes.trim(),
+          })
+          .select('id, title, priority, status, due_date')
+          .single();
+      return FtOk(TaskItem.fromJson(Map<String, dynamic>.from(row as Map)));
+    } catch (e) {
+      return FtErr('$e');
+    }
+  }
+
   Future<FtResult<bool>> updateStatus(String id, String status) async {
     try {
       await _client.from('tasks').update({'status': status}).eq('id', id);
@@ -434,7 +472,7 @@ class DistributorsRepository {
       final rows = await _client
           .from('distributors')
           .select(
-            'id, distributor_code, name, mobile, landline, address, city, email, profile_image, additional_info, latitude, longitude',
+            'id, distributor_code, name, mobile, landline, address, city, email, profile_image, additional_info, latitude, longitude, is_active',
           )
           .eq('user_id', uid)
           .order('name');
@@ -476,9 +514,10 @@ class DistributorsRepository {
             'latitude': latitude,
             'longitude': longitude,
             'email': email.trim(),
+            'is_active': true,
           })
           .select(
-            'id, distributor_code, name, mobile, landline, address, city, email, profile_image, additional_info, latitude, longitude',
+            'id, distributor_code, name, mobile, landline, address, city, email, profile_image, additional_info, latitude, longitude, is_active',
           )
           .single();
       return FtOk(
@@ -486,6 +525,30 @@ class DistributorsRepository {
       );
     } catch (e) {
       return FtErr('$e');
+    }
+  }
+
+  Future<FtResult<DistributorItem>> updateStatus({
+    required String distributorId,
+    required bool isActive,
+  }) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return const FtErr('Not signed in');
+    try {
+      final row = await _client
+          .from('distributors')
+          .update({'is_active': isActive})
+          .eq('id', distributorId)
+          .eq('user_id', uid)
+          .select(
+            'id, distributor_code, name, mobile, landline, address, city, email, profile_image, additional_info, latitude, longitude, is_active',
+          )
+          .single();
+      return FtOk(
+        DistributorItem.fromJson(Map<String, dynamic>.from(row as Map)),
+      );
+    } catch (e) {
+      return FtErr('Could not update client status: $e');
     }
   }
 
@@ -500,7 +563,7 @@ class DistributorsRepository {
           .update({'latitude': latitude, 'longitude': longitude})
           .eq('id', distributorId)
           .select(
-            'id, distributor_code, name, mobile, landline, address, city, email, profile_image, additional_info, latitude, longitude',
+            'id, distributor_code, name, mobile, landline, address, city, email, profile_image, additional_info, latitude, longitude, is_active',
           )
           .single();
       return FtOk(

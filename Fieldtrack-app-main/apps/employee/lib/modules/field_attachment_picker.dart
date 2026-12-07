@@ -16,12 +16,23 @@ Future<String> uploadFieldPhoto(XFile photo, {required String folder}) async {
     throw StateError('Sign in before uploading a photo.');
   }
 
-  final path = '$userId/$folder/${DateTime.now().microsecondsSinceEpoch}.jpg';
+  final mimeType = photo.mimeType;
+  final extension = switch (mimeType) {
+    'image/png' => 'png',
+    'image/webp' => 'webp',
+    'image/heic' => 'heic',
+    'image/heif' => 'heif',
+    _ => 'jpg',
+  };
+  final contentType =
+      mimeType?.startsWith('image/') == true ? mimeType! : 'image/jpeg';
+  final path =
+      '$userId/$folder/${DateTime.now().microsecondsSinceEpoch}.$extension';
   await FtSupabase.client.storage.from('fieldtrack-attachments').uploadBinary(
         path,
         await photo.readAsBytes(),
-        fileOptions: const FileOptions(
-          contentType: 'image/jpeg',
+        fileOptions: FileOptions(
+          contentType: contentType,
           upsert: false,
         ),
       );
