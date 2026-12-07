@@ -121,6 +121,49 @@ flutter build web --release \
 # Serve build/web over HTTPS; Chrome → Install app
 ```
 
+### Deploy the employee PWA to Vercel
+
+The repository root contains `vercel.json`; keep the Vercel Root Directory set to
+the repository root. Its build script installs Flutter 3.50.1, resolves the
+employee app's local package dependencies, and builds
+`Fieldtrack-app-main/apps/employee/build/web`. Vercel rewrites app routes to
+`index.html`.
+
+Add these Vercel environment variables for Production and Preview builds:
+
+| Variable | Value |
+| --- | --- |
+| `SUPABASE_URL` | Existing Supabase project URL |
+| `SUPABASE_ANON_KEY` | Supabase publishable/anon client key |
+| `FACE_VERIFY_URL` | Public HTTPS base URL of the separately deployed face API |
+| `FACE_REQUIRE_BLINK` | Optional `true` or `false` fallback; defaults to `false` |
+| `FIELDTRACK_ROUTING_URL` | Optional OSRM-compatible routing service URL |
+
+These are Flutter compile-time values, so changing them requires a new Vercel
+build. The Supabase anon key is public client configuration; never put the
+Supabase service-role key or JWT secret in Vercel or Flutter build variables.
+The face camera and GPS require a secure HTTPS origin. The face bridge files
+and models are bundled with the Flutter web build; do not run the optional
+`tool/post_web_build.py` demo optimizer, which removes those bundled assets.
+
+### Deploy the face API separately
+
+`backend/face_verify` is the FastAPI service used for face enrollment,
+verification, and revocation. Deploy it as a container on a Python/container
+host that provides HTTPS and sets a runtime `PORT`. From the repository root:
+
+```bash
+docker build -t fieldtrack-face-api -f Fieldtrack-app-main/backend/face_verify/Dockerfile Fieldtrack-app-main/backend/face_verify
+```
+
+Set these variables in the backend host's secret/environment settings:
+`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`,
+`SUPABASE_ANON_KEY`, and `CORS_ORIGINS`. `CORS_ORIGINS` must contain the exact
+Vercel production origin and any custom app domain, comma-separated. Keep the
+service-role key and JWT secret only on the backend host. Set the Vercel
+`FACE_VERIFY_URL` to this service's HTTPS base URL (without an endpoint path).
+The `/health` endpoint checks service configuration and Supabase connectivity.
+
 ### Android APK (no Play Store)
 
 ```bash
