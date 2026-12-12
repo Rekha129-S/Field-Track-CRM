@@ -8,34 +8,48 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="description" content="FieldTrack employee attendance with face recognition and live GPS.">
-  <meta name="theme-color" content="#059669">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Fildo by OnTym keeps field teams, attendance and customer work connected.">
+  <meta name="theme-color" content="#1768F2">
   <meta name="mobile-web-app-capable" content="yes">
 
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="FieldTrack">
+  <meta name="apple-mobile-web-app-title" content="Fildo">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <link rel="icon" type="image/png" href="favicon.png"/>
-  <title>FieldTrack</title>
+  <title>Fildo by OnTym</title>
   <link rel="manifest" href="manifest.json">
 
   <style>
-    html, body { height: 100%; margin: 0; background: #F8FAFC; }
+    html, body { height: 100%; margin: 0; background: #FFFFFF; }
   </style>
 </head>
 <body>
   <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(function (registrations) {
-        for (var index = 0; index < registrations.length; index++) {
-          registrations[index].unregister();
+    (async function () {
+      try {
+        if ('serviceWorker' in navigator) {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(
+            registrations.map((registration) => registration.unregister())
+          );
         }
-      });
-    }
+
+        if ('caches' in window) {
+          const cacheNames = await caches.keys();
+          await Promise.all(
+            cacheNames.map((cacheName) => caches.delete(cacheName))
+          );
+        }
+      } finally {
+        const bootstrap = document.createElement('script');
+        bootstrap.src = `flutter_bootstrap.js?build=${Date.now()}`;
+        bootstrap.async = true;
+        document.body.appendChild(bootstrap);
+      }
+    })();
   </script>
-  <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

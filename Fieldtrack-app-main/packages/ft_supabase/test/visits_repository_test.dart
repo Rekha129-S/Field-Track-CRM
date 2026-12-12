@@ -207,6 +207,7 @@ void main() {
           expect(payload['to_place_address'], 'Bommanahalli, Bengaluru');
           expect(payload['to_place_latitude'], 12.95);
           expect(payload['to_place_longitude'], 77.61);
+          expect(payload['purpose'], 'Customer Support');
           return http.Response(
             jsonEncode({
               ..._visitRow(),
@@ -218,6 +219,7 @@ void main() {
               'to_place_address': 'Bommanahalli, Bengaluru',
               'to_place_latitude': 12.95,
               'to_place_longitude': 77.61,
+              'purpose': 'Customer Support',
             }),
             201,
             headers: {'content-type': 'application/json'},
@@ -247,6 +249,7 @@ void main() {
       toPlaceAddress: 'Bommanahalli, Bengaluru',
       toPlaceLatitude: 12.95,
       toPlaceLongitude: 77.61,
+      purpose: 'Customer Support',
     );
 
     result.when(
@@ -259,7 +262,143 @@ void main() {
         expect(visit.toPlaceAddress, 'Bommanahalli, Bengaluru');
         expect(visit.toPlaceLatitude, 12.95);
         expect(visit.toPlaceLongitude, 77.61);
+        expect(visit.purpose, 'Customer Support');
       },
+      err: (message) => fail(message),
+    );
+  });
+
+  test('scheduled visit saves the selected date, place, purpose, and notes',
+      () async {
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'test-anon-key',
+      authOptions: const AuthClientOptions(
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.implicit,
+      ),
+      httpClient: MockClient((request) async {
+        if (request.url.path.endsWith('/token')) {
+          return http.Response(
+            jsonEncode(_session()),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        if (request.url.path.endsWith('/customer_visit_schedules') &&
+            request.method == 'POST') {
+          final payload = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(payload['distributor_id'], 'customer-id');
+          expect(payload['distributor_name'], 'Example Customer');
+          expect(payload['scheduled_at'], '2026-12-11T05:30:00.000Z');
+          expect(payload['location_name'], 'Central Market');
+          expect(payload['location_address'], 'Central Market, Bengaluru');
+          expect(payload['location_latitude'], 12.845);
+          expect(payload['location_longitude'], 77.66);
+          expect(payload['purpose'], 'Customer Support');
+          expect(payload['remarks'], 'Review the new order.');
+          return http.Response(
+            jsonEncode(_scheduledVisitRow()),
+            201,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        fail('Unexpected Supabase request: ${request.method} ${request.url}');
+      }),
+    );
+    addTearDown(client.dispose);
+
+    await client.auth.signInWithPassword(
+      email: 'employee@example.com',
+      password: 'password',
+    );
+    final result = await ScheduledVisitsRepository(client: client).create(
+      distributorId: 'customer-id',
+      distributorName: 'Example Customer',
+      scheduledAt: DateTime.utc(2026, 12, 11, 5, 30),
+      locationName: 'Central Market',
+      locationAddress: 'Central Market, Bengaluru',
+      locationLatitude: 12.845,
+      locationLongitude: 77.66,
+      purpose: 'Customer Support',
+      remarks: 'Review the new order.',
+    );
+
+    result.when(
+      ok: (schedule) {
+        expect(schedule.scheduledAt, '2026-12-11T05:30:00.000Z');
+        expect(schedule.locationName, 'Central Market');
+        expect(schedule.purpose, 'Customer Support');
+        expect(schedule.remarks, 'Review the new order.');
+      },
+      err: (message) => fail(message),
+    );
+  });
+
+  test('scheduled visit start uses the atomic schedule transition', () async {
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'test-anon-key',
+      authOptions: const AuthClientOptions(
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.implicit,
+      ),
+      httpClient: MockClient((request) async {
+        if (request.url.path.endsWith('/token')) {
+          return http.Response(
+            jsonEncode(_session()),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        if (request.url.path.endsWith('/rpc/start_scheduled_customer_visit') &&
+            request.method == 'POST') {
+          final payload = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(payload['p_schedule_id'], 'schedule-id');
+          expect(payload['p_attendance_id'], 'attendance-id');
+          expect(payload['p_check_in_lat'], 12.97);
+          expect(payload['p_check_in_lng'], 77.59);
+          expect(payload['p_from_place_name'], 'Current Location');
+          expect(payload['p_site_photo_path'], 'visit-photo.jpg');
+          return http.Response(
+            jsonEncode([
+              {
+                ..._visitRow(),
+                'purpose': 'Customer Support',
+                'visit_type': 'Demo',
+              },
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        fail('Unexpected Supabase request: ${request.method} ${request.url}');
+      }),
+    );
+    addTearDown(client.dispose);
+
+    await client.auth.signInWithPassword(
+      email: 'employee@example.com',
+      password: 'password',
+    );
+    final result = await ScheduledVisitsRepository(client: client).start(
+      schedule: _scheduledVisit(),
+      attendanceId: 'attendance-id',
+      checkInLatitude: 12.97,
+      checkInLongitude: 77.59,
+      fromPlaceName: 'Current Location',
+      fromPlaceAddress: '12.97, 77.59',
+      fromPlaceLatitude: 12.97,
+      fromPlaceLongitude: 77.59,
+      sitePhotoPath: 'visit-photo.jpg',
+    );
+
+    result.when(
+      ok: (visit) => expect(visit.purpose, 'Customer Support'),
       err: (message) => fail(message),
     );
   });
@@ -453,4 +592,35 @@ Map<String, dynamic> _visitRow() => {
       'check_in_lng': 77.5946,
       'check_out_lat': 12.9716,
       'check_out_lng': 77.5946,
+    };
+
+ScheduledVisitItem _scheduledVisit() => const ScheduledVisitItem(
+      id: 'schedule-id',
+      distributorId: 'customer-id',
+      distributorName: 'Example Customer',
+      scheduledAt: '2026-12-11T05:30:00.000Z',
+      locationName: 'Central Market',
+      locationAddress: 'Central Market, Bengaluru',
+      locationLatitude: 12.845,
+      locationLongitude: 77.66,
+      purpose: 'Customer Support',
+      remarks: 'Review the new order.',
+    );
+
+Map<String, dynamic> _scheduledVisitRow() => {
+      'id': 'schedule-id',
+      'user_id': 'employee-id',
+      'distributor_id': 'customer-id',
+      'distributor_name': 'Example Customer',
+      'scheduled_at': '2026-12-11T05:30:00.000Z',
+      'location_name': 'Central Market',
+      'location_address': 'Central Market, Bengaluru',
+      'location_latitude': 12.845,
+      'location_longitude': 77.66,
+      'purpose': 'Customer Support',
+      'remarks': 'Review the new order.',
+      'status': 'scheduled',
+      'started_visit_id': null,
+      'created_at': '2026-12-10T12:00:00.000Z',
+      'updated_at': '2026-12-10T12:00:00.000Z',
     };

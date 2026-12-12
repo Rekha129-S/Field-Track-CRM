@@ -11,10 +11,9 @@ import 'create_flows.dart';
 import 'crm_hrm_pages.dart' show DealReportRecord, getDealReportRecords;
 import 'lists_pages.dart' show WorkReportsPage;
 
-const _reportBlue = Color(0xFF0756D5);
-const _reportInk = Color(0xFF16233A);
-const _reportMuted = Color(0xFF66758B);
-const _reportCanvas = Color(0xFFF3F7FD);
+const _reportBlue = Color(0xFF1768F2);
+const _reportInk = FtTheme.navy;
+const _reportMuted = FtTheme.slate700;
 
 class ReportsPage extends StatefulWidget {
   const ReportsPage({super.key, this.onOpenProfile});
@@ -95,56 +94,99 @@ class _ReportsPageState extends State<ReportsPage> {
     final deals = data == null
         ? <DealReportRecord>[]
         : _dealsForRange(data.deals, _range);
-    final previous = _range.previous;
-    final previousLeads =
-        data == null ? <LeadItem>[] : _leadsForRange(data.leads, previous);
-    final previousVisits =
-        data == null ? <VisitItem>[] : _visitsForRange(data.visits, previous);
-    final previousDeals = data == null
-        ? <DealReportRecord>[]
-        : _dealsForRange(data.deals, previous);
-
     return Scaffold(
-      backgroundColor: _reportCanvas,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: _reportCanvas,
-        foregroundColor: _reportInk,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Colors.black,
+        iconTheme: const IconThemeData(color: FtTheme.emeraldDark),
         elevation: 0,
-        titleSpacing: 12,
-        title: const _ReportBrand(),
+        surfaceTintColor: Colors.white,
+        toolbarHeight: 68,
+        titleSpacing: 8,
+        leading: IconButton(
+          tooltip: 'Back to dashboard',
+          onPressed: () {
+            Navigator.of(context).maybePop();
+          },
+          icon: const FtAppIcon(Icons.arrow_back_rounded, color: Colors.black),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Reports',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            Text(
+              'Track your performance across leads, deals and visits',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Color(0xFF344A77),
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
         actions: [
-          IconButton(
-            tooltip: 'Download overview',
-            onPressed: _loading ? null : _downloadOverview,
-            icon: const Icon(Icons.download_outlined),
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 9),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: const Color(0xFFDCE4F0)),
+            ),
+            child: IconButton(
+              tooltip: 'Download overview',
+              onPressed: _loading ? null : _downloadOverview,
+              icon: const FtAppIcon(
+                Icons.download_rounded,
+                color: Color(0xFF1768F2),
+              ),
+            ),
           ),
           PopupMenuButton<String>(
-            tooltip: 'Work report actions',
-            onSelected: (action) => _openWorkReports(action),
-            itemBuilder: (context) => const [
-              PopupMenuItem(
+            tooltip: 'More report actions',
+            onSelected: (action) {
+              if (action == 'profile') {
+                widget.onOpenProfile?.call();
+              } else {
+                _openWorkReports(action);
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
                 value: 'create',
                 child: ListTile(
-                  leading: Icon(Icons.add_chart_rounded),
+                  leading: FtAppIcon(Icons.add_chart_rounded),
                   title: Text('Create Report'),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 'saved',
                 child: ListTile(
-                  leading: Icon(Icons.folder_open_rounded),
+                  leading: FtAppIcon(Icons.folder_open_rounded),
                   title: Text('Saved Reports'),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
+              if (widget.onOpenProfile != null)
+                const PopupMenuItem(
+                  value: 'profile',
+                  child: ListTile(
+                    leading: FtAppIcon(Icons.person_outline_rounded),
+                    title: Text('Profile'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
             ],
           ),
-          if (widget.onOpenProfile != null)
-            FtProfileMenuButton(
-              displayName: FtSupabase.user?.email ?? 'Employee',
-              onOpenProfile: widget.onOpenProfile!,
-            ),
           const SizedBox(width: 4),
         ],
       ),
@@ -154,66 +196,71 @@ class _ReportsPageState extends State<ReportsPage> {
               onRefresh: _load,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
                 children: [
-                  const Text(
-                    'Reports',
-                    style: TextStyle(
-                      color: _reportInk,
-                      fontSize: 25,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  const Text(
-                    'Track your field performance, leads, deals and visits',
-                    style: TextStyle(color: _reportMuted, fontSize: 13),
-                  ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 4),
                   _ReportNavBar(
                     selected: 'Overview',
                     onSelect: (tab) =>
                         _openReport(context, tab, widget.onOpenProfile),
                   ),
-                  const SizedBox(height: 12),
-                  _DateRangeControl(range: _range, onTap: _openRange),
+                  const SizedBox(height: 10),
+                  _DateRangeControl(
+                    range: _range,
+                    onTap: _openRange,
+                    showFilterButton: false,
+                  ),
                   if (_error != null) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     _ReportNotice(message: _error!, isError: true),
                   ],
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   _OverviewMetricGrid(
                     leads: leads,
-                    previousLeads: previousLeads,
-                    deals: deals,
-                    previousDeals: previousDeals,
-                    visits: visits,
-                    previousVisits: previousVisits,
-                  ),
-                  const SizedBox(height: 12),
-                  _OverviewTrendCard(
-                    range: _range,
-                    leads: leads,
                     deals: deals,
                     visits: visits,
                   ),
-                  const SizedBox(height: 12),
-                  _OverviewTopResults(
-                    leads: leads,
-                    deals: deals,
-                    onViewDetails: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => LeadsReportPage(
-                            onOpenProfile: widget.onOpenProfile),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _OverviewTrendCard(
+                          range: _range,
+                          leads: leads,
+                          deals: deals,
+                          visits: visits,
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _OverviewTopResults(
+                          deals: deals,
+                          onViewDetails: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => DealsReportPage(
+                                onOpenProfile: widget.onOpenProfile,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: _OverviewVisitSummary(visits: visits)),
+                      const SizedBox(width: 10),
+                      Expanded(child: _OverviewDealsByStage(deals: deals)),
+                    ],
                   ),
                   if (deals.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     const _ReportNotice(
                       message:
-                          'Deals & Pipeline currently uses preview records. '
-                          'Deal figures are not saved to Supabase.',
+                          'Deal figures are preview records and are not saved to Supabase.',
                     ),
                   ],
                 ],
@@ -238,41 +285,6 @@ Future<void> _openReport(
   await Navigator.of(context).push<void>(
     MaterialPageRoute(builder: (_) => page),
   );
-}
-
-class _ReportBrand extends StatelessWidget {
-  const _ReportBrand();
-
-  @override
-  Widget build(BuildContext context) => const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: Color(0xFFE2EEFF),
-            child:
-                Icon(Icons.location_on_rounded, color: _reportBlue, size: 22),
-          ),
-          SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Fildo',
-                style: TextStyle(
-                  color: _reportInk,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              Text(
-                'by OnTym',
-                style: TextStyle(color: _reportMuted, fontSize: 9),
-              ),
-            ],
-          ),
-        ],
-      );
 }
 
 class _ReportData {
@@ -386,12 +398,12 @@ Future<_ReportRange?> _chooseReportRange(
                       (option.$1 == '7'
                           ? 'Last Week'
                           : 'Last ${option.$1} Days')
-                  ? const Icon(Icons.check_rounded, color: _reportBlue)
+                  ? const FtAppIcon(Icons.check_rounded, color: _reportBlue)
                   : null,
               onTap: () => Navigator.pop(context, option.$1),
             ),
           ListTile(
-            leading: const Icon(Icons.date_range_rounded),
+            leading: const FtAppIcon(Icons.date_range_rounded),
             title: const Text('Custom range'),
             onTap: () => Navigator.pop(context, 'custom'),
           ),
@@ -421,133 +433,158 @@ class _ReportNavBar extends StatelessWidget {
   final ValueChanged<String> onSelect;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: const [
-            BoxShadow(
-                color: Color(0x100B2345), blurRadius: 8, offset: Offset(0, 3)),
-          ],
-        ),
-        child: Row(
-          children: [
-            for (final item in const ['Overview', 'Leads', 'Deals', 'Visits'])
-              Expanded(
-                child: InkWell(
+  Widget build(BuildContext context) => Row(
+        children: [
+          for (final tab in const ['Overview', 'Leads', 'Deals', 'Visits'])
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Material(
+                  color: selected == tab
+                      ? const Color(0xFF1680EE)
+                      : const Color(0xFFF0F2F7),
                   borderRadius: BorderRadius.circular(24),
-                  onTap: () => onSelect(item),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: BoxDecoration(
-                      color:
-                          selected == item ? _reportBlue : Colors.transparent,
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: Text(
-                      item,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: selected == item ? Colors.white : _reportInk,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
+                  child: InkWell(
+                    onTap: () => onSelect(tab),
+                    borderRadius: BorderRadius.circular(24),
+                    child: Container(
+                      height: 30,
+                      alignment: Alignment.center,
+                      child: Text(
+                        tab,
+                        style: TextStyle(
+                          color: selected == tab
+                              ? Colors.white
+                              : const Color(0xFF101A3A),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       );
 }
 
 class _DateRangeControl extends StatelessWidget {
-  const _DateRangeControl({required this.range, required this.onTap});
+  const _DateRangeControl({
+    required this.range,
+    required this.onTap,
+    this.showFilterButton = true,
+    this.onFilterTap,
+  });
 
   final _ReportRange range;
   final VoidCallback onTap;
+  final bool showFilterButton;
+  final VoidCallback? onFilterTap;
 
   @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: onTap,
-              style: OutlinedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: _reportInk,
-                side: const BorderSide(color: Color(0xFFD8E2F0)),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+  Widget build(BuildContext context) {
+    final control = Material(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0C17365F),
+                blurRadius: 7,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              const FtAppIcon(
+                Icons.calendar_month_rounded,
+                color: Color(0xFF101A3A),
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      range.label,
+                      style: const TextStyle(
+                        color: Color(0xFF101A3A),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${_dateLabel(range.start)} – ${_dateLabel(range.end)}',
+                      style: const TextStyle(
+                        color: Color(0xFF344A77),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.calendar_month_rounded, size: 18),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          range.label,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          '${_dateLabel(range.start)} – ${_dateLabel(range.end)}',
-                          style: const TextStyle(
-                            color: _reportMuted,
-                            fontSize: 9,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
-                ],
+              const FtAppIcon(
+                Icons.keyboard_arrow_down_rounded,
+                color: Color(0xFF101A3A),
+                size: 22,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!showFilterButton) return control;
+    return Row(
+      children: [
+        Expanded(child: control),
+        const SizedBox(width: 8),
+        Material(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(FtTheme.controlRadius),
+          child: InkWell(
+            onTap: onFilterTap ?? onTap,
+            borderRadius: BorderRadius.circular(FtTheme.controlRadius),
+            child: Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(FtTheme.controlRadius),
+                border: Border.all(color: FtTheme.border),
+              ),
+              child: const FtAppIcon(
+                Icons.filter_alt_outlined,
+                size: 20,
+                color: Color(0xFF1768F2),
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          IconButton.filledTonal(
-            tooltip: 'Date filters',
-            onPressed: onTap,
-            style: IconButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: _reportInk,
-              side: const BorderSide(color: Color(0xFFD8E2F0)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(13),
-              ),
-            ),
-            icon: const Icon(Icons.filter_alt_outlined),
-          ),
-        ],
-      );
+        ),
+      ],
+    );
+  }
 }
 
 class _OverviewMetricGrid extends StatelessWidget {
   const _OverviewMetricGrid({
     required this.leads,
-    required this.previousLeads,
     required this.deals,
-    required this.previousDeals,
     required this.visits,
-    required this.previousVisits,
   });
 
   final List<LeadItem> leads;
-  final List<LeadItem> previousLeads;
   final List<DealReportRecord> deals;
-  final List<DealReportRecord> previousDeals;
   final List<VisitItem> visits;
-  final List<VisitItem> previousVisits;
 
   @override
   Widget build(BuildContext context) {
@@ -557,44 +594,44 @@ class _OverviewMetricGrid extends StatelessWidget {
         value: '${leads.length}',
         icon: Icons.people_alt_rounded,
         color: _reportBlue,
-        change: _changeLabel(leads.length, previousLeads.length),
       ),
       _OverviewMetric(
         label: 'Deals',
         value: '${deals.length}',
         icon: Icons.handshake_rounded,
-        color: const Color(0xFF7650D6),
-        change: _changeLabel(deals.length, previousDeals.length),
-        preview: true,
+        color: FtTheme.violet,
       ),
       _OverviewMetric(
         label: 'Visits',
         value: '${visits.length}',
         icon: Icons.location_on_rounded,
-        color: const Color(0xFF1681E8),
-        change: _changeLabel(visits.length, previousVisits.length),
+        color: const Color(0xFFF6AE27),
       ),
       _OverviewMetric(
         label: 'Deal Value',
         value: _currency(_dealValue(deals)),
         icon: Icons.currency_rupee_rounded,
-        color: const Color(0xFFE0A118),
-        change: _changeLabel(
-          _dealValue(deals).round(),
-          _dealValue(previousDeals).round(),
-        ),
-        preview: true,
+        color: const Color(0xFFF6AE27),
       ),
     ];
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.65,
-      children:
-          cards.map((metric) => _OverviewMetricCard(metric: metric)).toList(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const spacing = 8.0;
+        final columns = constraints.maxWidth >= 340 ? cards.length : 2;
+        final tileWidth =
+            (constraints.maxWidth - spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final metric in cards)
+              SizedBox(
+                width: tileWidth,
+                child: _OverviewMetricCard(metric: metric),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -605,16 +642,12 @@ class _OverviewMetric {
     required this.value,
     required this.icon,
     required this.color,
-    required this.change,
-    this.preview = false,
   });
 
   final String label;
   final String value;
   final IconData icon;
   final Color color;
-  final String change;
-  final bool preview;
 }
 
 class _OverviewMetricCard extends StatelessWidget {
@@ -624,79 +657,58 @@ class _OverviewMetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(11),
+        height: 54,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE0E8F3)),
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE5EAF2)),
           boxShadow: const [
             BoxShadow(
-                color: Color(0x0C17365F), blurRadius: 7, offset: Offset(0, 2)),
+              color: Color(0x0B17365F),
+              blurRadius: 7,
+              offset: Offset(0, 2),
+            ),
           ],
         ),
         child: Row(
           children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: metric.color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(metric.icon, color: metric.color, size: 21),
+            FtIconSurface(
+              icon: metric.icon,
+              size: 30,
+              iconSize: 16,
+              radius: 17,
+              color: metric.color,
+              background: metric.color.withValues(alpha: 0.12),
             ),
-            const SizedBox(width: 9),
+            const SizedBox(width: 4),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          metric.label,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: _reportInk,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      if (metric.preview)
-                        const Padding(
-                          padding: EdgeInsets.only(left: 3),
-                          child: Icon(
-                            Icons.info_outline_rounded,
-                            color: _reportMuted,
-                            size: 11,
-                          ),
-                        ),
-                    ],
+                  Text(
+                    metric.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF101A3A),
+                      fontSize: 8,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
                       metric.value,
                       style: const TextStyle(
-                        color: _reportInk,
-                        fontSize: 18,
+                        color: Color(0xFF101A3A),
+                        fontSize: 17,
                         fontWeight: FontWeight.w900,
+                        height: 1.1,
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    metric.change,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF13944F),
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ],
@@ -727,19 +739,19 @@ class _OverviewTrendCard extends StatelessWidget {
           _dailySeries(leads, range, (item) => item.createdAt)),
       _TrendSeries(
         'Deals',
-        const Color(0xFF17A86B),
+        const Color(0xFFFFA323),
         _dailySeries(deals, range, (item) => item.expectedClose),
       ),
       _TrendSeries(
         'Visits',
-        const Color(0xFF8650E8),
+        const Color(0xFFC13DEA),
         _dailySeries(visits, range, (item) => item.checkIn),
       ),
     ];
     return _ReportCard(
       title: 'Performance Trend',
       icon: Icons.show_chart_rounded,
-      trailing: const Icon(
+      trailing: const FtAppIcon(
         Icons.info_outline_rounded,
         color: _reportMuted,
         size: 16,
@@ -748,7 +760,7 @@ class _OverviewTrendCard extends StatelessWidget {
         children: [
           _ChartLegend(series: series),
           const SizedBox(height: 4),
-          _LineChart(series: series, range: range),
+          _LineChart(series: series, range: range, compact: true),
         ],
       ),
     );
@@ -757,51 +769,149 @@ class _OverviewTrendCard extends StatelessWidget {
 
 class _OverviewTopResults extends StatelessWidget {
   const _OverviewTopResults({
-    required this.leads,
     required this.deals,
     required this.onViewDetails,
   });
 
-  final List<LeadItem> leads;
   final List<DealReportRecord> deals;
   final VoidCallback onViewDetails;
 
   @override
   Widget build(BuildContext context) {
-    final sourceCounts = _groupCounts(
-      leads,
-      (lead) =>
-          lead.source.trim().isEmpty ? 'Not specified' : lead.source.trim(),
-    );
-    final topSource = sourceCounts.isEmpty ? null : sourceCounts.entries.first;
-    final topDeal = deals.isEmpty
-        ? null
-        : deals.reduce((a, b) => a.value >= b.value ? a : b);
     return _ReportCard(
       title: 'Top Results',
       icon: Icons.emoji_events_outlined,
-      trailing: TextButton(
-        onPressed: onViewDetails,
-        child: const Text('View Details →'),
+      child: SizedBox(
+        height: 84,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: InkWell(
+            onTap: onViewDetails,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              height: 56,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF2FF),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFD8E8FF),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const FtAppIcon(
+                      Icons.star_rounded,
+                      color: Color(0xFF1768F2),
+                      size: 23,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Highest Deals',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Color(0xFF101A3A),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${deals.length} deals this period',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF344A77),
+                            fontSize: 10,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
+    );
+  }
+}
+
+class _OverviewVisitSummary extends StatelessWidget {
+  const _OverviewVisitSummary({required this.visits});
+
+  final List<VisitItem> visits;
+
+  @override
+  Widget build(BuildContext context) {
+    final completed =
+        visits.where((visit) => visit.checkOut?.isNotEmpty == true).length;
+    final inProgress = visits.length - completed;
+    return _ReportCard(
+      title: 'Visit Summary',
+      icon: Icons.location_on_outlined,
       child: Column(
         children: [
-          _ResultRow(
-            icon: Icons.filter_alt_rounded,
-            label: 'Top Lead Source',
-            value: topSource == null
-                ? 'No data'
-                : '${topSource.key} (${topSource.value})',
+          _OverviewVisitRow(
+            label: 'Completed',
+            value: '$completed',
+            icon: Icons.check_circle_outline_rounded,
+            color: const Color(0xFF2EAA6B),
           ),
-          _ResultRow(
-            icon: Icons.people_alt_rounded,
-            label: 'Total Lead Statuses',
-            value: '${leads.length} records',
+          const Divider(height: 12, color: Color(0xFFE9EEF6)),
+          _OverviewVisitRow(
+            label: 'In progress',
+            value: '$inProgress',
+            icon: Icons.schedule_rounded,
+            color: const Color(0xFFF6AE27),
           ),
-          _ResultRow(
-            icon: Icons.trending_up_rounded,
-            label: 'Highest Deal Value',
-            value: topDeal == null ? 'No data' : _currency(topDeal.value),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF2FF),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Row(
+              children: [
+                const FtAppIcon(
+                  Icons.location_on_rounded,
+                  color: _reportBlue,
+                  size: 20,
+                ),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text(
+                    'Total Visits',
+                    style: TextStyle(
+                      color: _reportInk,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${visits.length}',
+                  style: const TextStyle(
+                    color: _reportInk,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -809,57 +919,142 @@ class _OverviewTopResults extends StatelessWidget {
   }
 }
 
-class _ResultRow extends StatelessWidget {
-  const _ResultRow({
-    required this.icon,
+class _OverviewVisitRow extends StatelessWidget {
+  const _OverviewVisitRow({
     required this.label,
     required this.value,
+    required this.icon,
+    required this.color,
   });
 
-  final IconData icon;
   final String label;
   final String value;
+  final IconData icon;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 7),
-        child: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0F4FA),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(icon, size: 17, color: _reportInk),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  color: _reportInk,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
+  Widget build(BuildContext context) => Row(
+        children: [
+          FtAppIcon(icon, color: color, size: 19),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: _reportInk,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            Flexible(
-              child: Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
-                style: const TextStyle(
-                  color: _reportInk,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              color: _reportInk,
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
             ),
+          ),
+        ],
+      );
+}
+
+class _OverviewDealsByStage extends StatelessWidget {
+  const _OverviewDealsByStage({required this.deals});
+
+  final List<DealReportRecord> deals;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = _groupCounts(
+      deals,
+      (deal) => _dealStageLabel(deal.stage),
+    );
+    const standardStages = ['Prospecting', 'Proposal', 'Negotiation', 'Won'];
+    final stages = [
+      ...standardStages,
+      ...counts.keys.where((stage) => !standardStages.contains(stage)),
+    ];
+    final maximum = counts.values.fold<int>(
+      0,
+      (largest, count) => largest > count ? largest : count,
+    );
+    return _ReportCard(
+      title: 'Deals by Stage',
+      icon: Icons.bar_chart_rounded,
+      child: Column(
+        children: [
+          for (final stage in stages) ...[
+            _OverviewSummaryRow(
+              label: stage,
+              value: '${counts[stage] ?? 0}',
+              color: _reportBlue,
+              fraction: maximum == 0 ? 0 : (counts[stage] ?? 0) / maximum,
+            ),
+            if (stage != stages.last) const SizedBox(height: 10),
           ],
-        ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OverviewSummaryRow extends StatelessWidget {
+  const _OverviewSummaryRow({
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.fraction,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(
+            flex: 5,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: _reportInk,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 5,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                minHeight: 6,
+                value: fraction.clamp(0, 1),
+                backgroundColor: const Color(0xFFEDF2F8),
+                color: color,
+              ),
+            ),
+          ),
+          const SizedBox(width: 5),
+          SizedBox(
+            width: 18,
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: _reportInk,
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ],
       );
 }
 
@@ -947,6 +1142,18 @@ class _DetailedReportPageState extends State<_DetailedReportPage> {
         _ReportKind.visits => 'Visits Report',
       };
 
+  String get _subtitle => switch (widget.kind) {
+        _ReportKind.leads => 'Track and analyze your leads performance.',
+        _ReportKind.deals => 'Track and analyze your deals performance.',
+        _ReportKind.visits => 'Analyze your field visits and performance.',
+      };
+
+  IconData get _titleIcon => switch (widget.kind) {
+        _ReportKind.leads => Icons.people_alt_rounded,
+        _ReportKind.deals => Icons.layers_rounded,
+        _ReportKind.visits => Icons.location_on_rounded,
+      };
+
   List<String> get _breakdowns => switch (widget.kind) {
         _ReportKind.leads => const [
             'Summary',
@@ -992,7 +1199,7 @@ class _DetailedReportPageState extends State<_DetailedReportPage> {
               ListTile(
                 title: Text(option),
                 trailing: _breakdown == option
-                    ? const Icon(Icons.check_rounded, color: _reportBlue)
+                    ? const FtAppIcon(Icons.check_rounded, color: _reportBlue)
                     : null,
                 onTap: () => Navigator.pop(context, option),
               ),
@@ -1003,49 +1210,42 @@ class _DetailedReportPageState extends State<_DetailedReportPage> {
     if (selected != null && mounted) setState(() => _breakdown = selected);
   }
 
-  Future<void> _download() async {
-    final data = _data;
-    if (data == null) return;
-    final lines = <List<String>>[
-      ['Report', _title],
-      ['Date range', _range.label],
-    ];
-    switch (widget.kind) {
-      case _ReportKind.leads:
-        final leads = _leadsForRange(data.leads, _range);
-        lines.addAll([
-          ['Total Leads', '${leads.length}'],
-          ['New', '${leadReportStatusCounts(leads)['new']}'],
-          ['In Progress', '${leadReportStatusCounts(leads)['in_progress']}'],
-          ['Converted', '${leadReportStatusCounts(leads)['converted']}'],
-          ['Lost', '${leadReportStatusCounts(leads)['lost']}'],
-        ]);
-        break;
-      case _ReportKind.deals:
-        final deals = _dealsForRange(data.deals, _range);
-        lines.addAll([
-          ['Total Deals', '${deals.length}'],
-          ['Deal Value (preview)', _currency(_dealValue(deals))],
-          ...deals.map((deal) =>
-              [deal.company, '${deal.stage}, ${_currency(deal.value)}']),
-        ]);
-        break;
-      case _ReportKind.visits:
-        final visits = _visitsForRange(data.visits, _range);
-        lines.addAll([
-          ['Total Visits', '${visits.length}'],
-          [
-            'Completed',
-            '${visits.where((visit) => visit.checkOut != null).length}'
-          ],
-          ...visits.map((visit) => [visit.distributorName, visit.checkIn]),
-        ]);
-        break;
-    }
-    await _saveCsv(
-      context,
-      'fieldtrack-${widget.kind.name}-report',
-      lines,
+  void _showAllLeads(List<LeadItem> leads) {
+    final sorted = [...leads]..sort((a, b) {
+        final dateA = _parseReportDate(a.createdAt);
+        final dateB = _parseReportDate(b.createdAt);
+        if (dateA == null) return dateB == null ? 0 : 1;
+        if (dateB == null) return -1;
+        return dateB.compareTo(dateA);
+      });
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.75,
+          child: Column(
+            children: [
+              const ListTile(
+                title: Text(
+                  'Recent Leads',
+                  style: TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: sorted.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, indent: 64),
+                  itemBuilder: (context, index) =>
+                      _RecentLeadRow(lead: sorted[index]),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1059,8 +1259,11 @@ class _DetailedReportPageState extends State<_DetailedReportPage> {
         : _dealsForRange(data.deals, _range);
     final visits =
         data == null ? <VisitItem>[] : _visitsForRange(data.visits, _range);
+    final previousLeads = data == null
+        ? <LeadItem>[]
+        : _leadsForRange(data.leads, _range.previous);
     final metrics = switch (widget.kind) {
-      _ReportKind.leads => _leadMetrics(leads),
+      _ReportKind.leads => const <_ReportMetricData>[],
       _ReportKind.deals => _dealMetrics(deals),
       _ReportKind.visits => _visitMetrics(visits),
     };
@@ -1075,14 +1278,14 @@ class _DetailedReportPageState extends State<_DetailedReportPage> {
       _ReportKind.deals => [
           _TrendSeries(
             'Deals',
-            const Color(0xFF7650D6),
+            FtTheme.violet,
             _dailySeries(deals, _range, (item) => item.expectedClose),
           ),
         ],
       _ReportKind.visits => [
           _TrendSeries(
             'Visits',
-            const Color(0xFF1681E8),
+            FtTheme.info,
             _dailySeries(visits, _range, (item) => item.checkIn),
           ),
         ],
@@ -1096,26 +1299,62 @@ class _DetailedReportPageState extends State<_DetailedReportPage> {
     );
 
     return Scaffold(
-      backgroundColor: _reportCanvas,
+      backgroundColor: FtTheme.page,
       appBar: AppBar(
-        backgroundColor: _reportCanvas,
-        foregroundColor: _reportInk,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Colors.black,
         elevation: 0,
+        surfaceTintColor: Colors.white,
+        toolbarHeight: 72,
+        titleSpacing: 8,
         leading: IconButton(
           tooltip: 'Back to Reports',
           onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const FtAppIcon(Icons.arrow_back_rounded, color: Colors.black),
         ),
-        title: Text(
-          _title,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+        title: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF2FF),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: FtAppIcon(_titleIcon, color: _reportBlue, size: 19),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF344A77),
+                      fontSize: 9,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Download report',
-            onPressed: _loading ? null : _download,
-            icon: const Icon(Icons.download_outlined),
-          ),
           if (widget.onOpenProfile != null)
             FtProfileMenuButton(
               displayName: FtSupabase.user?.email ?? 'Employee',
@@ -1129,32 +1368,12 @@ class _DetailedReportPageState extends State<_DetailedReportPage> {
               onRefresh: _load,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 children: [
-                  _DateRangeControl(range: _range, onTap: _openRange),
-                  const SizedBox(height: 9),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _BreakdownTabs(
-                          options: _breakdowns,
-                          selected: _breakdown,
-                          onSelected: (value) =>
-                              setState(() => _breakdown = value),
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      IconButton(
-                        tooltip: 'Filter report',
-                        onPressed: _openFilters,
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: _reportInk,
-                          side: const BorderSide(color: Color(0xFFD8E2F0)),
-                        ),
-                        icon: const Icon(Icons.filter_alt_outlined),
-                      ),
-                    ],
+                  _DateRangeControl(
+                    range: _range,
+                    onTap: _openRange,
+                    onFilterTap: _openFilters,
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 8),
@@ -1167,56 +1386,61 @@ class _DetailedReportPageState extends State<_DetailedReportPage> {
                           'Preview data only. Deals are not yet saved to Supabase.',
                     ),
                   ],
-                  const SizedBox(height: 9),
-                  _ReportMetricStrip(metrics: metrics),
                   const SizedBox(height: 10),
-                  if (_breakdown == 'Summary')
-                    _ReportCard(
-                      title: switch (widget.kind) {
-                        _ReportKind.leads => 'Leads Trend',
-                        _ReportKind.deals => 'Deals by Stage',
-                        _ReportKind.visits => 'Daily Visits Trend',
-                      },
-                      icon: switch (widget.kind) {
-                        _ReportKind.leads => Icons.show_chart_rounded,
-                        _ReportKind.deals => Icons.handshake_rounded,
-                        _ReportKind.visits => Icons.bar_chart_rounded,
-                      },
-                      child: widget.kind == _ReportKind.deals
-                          ? _DealStageSummary(deals: deals)
-                          : widget.kind == _ReportKind.visits
-                              ? _BarChart(series: series, range: _range)
-                              : Column(
-                                  children: [
-                                    _ChartLegend(series: series),
-                                    const SizedBox(height: 4),
-                                    _LineChart(series: series, range: _range),
-                                  ],
-                                ),
-                    )
-                  else
+                  if (_breakdown != 'Summary')
                     _ReportCard(
                       title: _breakdown,
                       icon: Icons.filter_list_rounded,
                       child: _BreakdownList(items: breakdown),
+                    )
+                  else if (widget.kind == _ReportKind.leads) ...[
+                    _LeadTotalCard(
+                      current: leads.length,
+                      previous: previousLeads.length,
                     ),
-                  if (_breakdown == 'Summary') ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
+                    _LeadSourcesCard(leads: leads),
+                    const SizedBox(height: 12),
+                    _RecentLeadsCard(
+                      leads: leads,
+                      onViewAll: () => _showAllLeads(leads),
+                    ),
+                  ] else if (widget.kind == _ReportKind.deals) ...[
+                    _ReportMetricGrid(metrics: metrics),
+                    const SizedBox(height: 12),
+                    _DealStageDonutCard(deals: deals),
+                    const SizedBox(height: 12),
                     _ReportCard(
-                      title: switch (widget.kind) {
-                        _ReportKind.leads => 'Leads by Status',
-                        _ReportKind.deals => 'Pipeline Summary',
-                        _ReportKind.visits => 'Visit Summary',
-                      },
-                      icon: Icons.insights_rounded,
+                      title: 'Pipeline Summary',
+                      icon: Icons.trending_up_rounded,
                       child: _BreakdownList(
                         items: _buildBreakdown(
                           kind: widget.kind,
-                          selected: switch (widget.kind) {
-                            _ReportKind.leads => 'By Status',
-                            _ReportKind.deals => 'By Stage',
-                            _ReportKind.visits => 'By Visit Type',
-                          },
+                          selected: 'By Stage',
+                          leads: leads,
+                          deals: deals,
+                          visits: visits,
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    _VisitTotalCard(metric: metrics.first),
+                    const SizedBox(height: 12),
+                    _ReportMetricStrip(metrics: metrics.skip(1).toList()),
+                    const SizedBox(height: 12),
+                    _ReportCard(
+                      title: 'Daily Visits Trend',
+                      icon: Icons.show_chart_rounded,
+                      child: _BarChart(series: series, range: _range),
+                    ),
+                    const SizedBox(height: 12),
+                    _ReportCard(
+                      title: 'Visit Summary',
+                      icon: Icons.flag_rounded,
+                      child: _BreakdownList(
+                        items: _buildBreakdown(
+                          kind: widget.kind,
+                          selected: 'By Visit Type',
                           leads: leads,
                           deals: deals,
                           visits: visits,
@@ -1229,51 +1453,6 @@ class _DetailedReportPageState extends State<_DetailedReportPage> {
             ),
     );
   }
-}
-
-class _BreakdownTabs extends StatelessWidget {
-  const _BreakdownTabs({
-    required this.options,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final List<String> options;
-  final String selected;
-  final ValueChanged<String> onSelected;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final item in options)
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => onSelected(item),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: selected == item ? _reportBlue : Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      item,
-                      style: TextStyle(
-                        color: selected == item ? Colors.white : _reportInk,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      );
 }
 
 class _ReportMetricData {
@@ -1290,45 +1469,9 @@ class _ReportMetricData {
   final Color color;
 }
 
-List<_ReportMetricData> _leadMetrics(List<LeadItem> leads) {
-  final counts = leadReportStatusCounts(leads);
-  return [
-    _ReportMetricData(
-      label: 'Total Leads',
-      value: '${leads.length}',
-      icon: Icons.people_alt_rounded,
-      color: _reportBlue,
-    ),
-    _ReportMetricData(
-      label: 'New',
-      value: '${counts['new']}',
-      icon: Icons.auto_awesome_rounded,
-      color: const Color(0xFF7650D6),
-    ),
-    _ReportMetricData(
-      label: 'In Progress',
-      value: '${counts['in_progress']}',
-      icon: Icons.schedule_rounded,
-      color: const Color(0xFFE0A118),
-    ),
-    _ReportMetricData(
-      label: 'Converted',
-      value: '${counts['converted']}',
-      icon: Icons.check_circle_outline_rounded,
-      color: const Color(0xFF159451),
-    ),
-    _ReportMetricData(
-      label: 'Lost',
-      value: '${counts['lost']}',
-      icon: Icons.cancel_outlined,
-      color: const Color(0xFFE24343),
-    ),
-  ];
-}
-
 List<_ReportMetricData> _dealMetrics(List<DealReportRecord> deals) {
-  final won = deals.where((deal) => deal.stage == 'won').length;
-  final lost = deals.where((deal) => deal.stage == 'lost').length;
+  final won = deals.where((deal) => deal.stage.toLowerCase() == 'won').length;
+  final lost = deals.where((deal) => deal.stage.toLowerCase() == 'lost').length;
   final active = deals.length - won - lost;
   return [
     _ReportMetricData(
@@ -1341,25 +1484,19 @@ List<_ReportMetricData> _dealMetrics(List<DealReportRecord> deals) {
       label: 'Won',
       value: '$won',
       icon: Icons.check_circle_outline_rounded,
-      color: const Color(0xFF159451),
+      color: FtTheme.success,
     ),
     _ReportMetricData(
       label: 'In Pipeline',
       value: '$active',
       icon: Icons.insert_chart_outlined_rounded,
-      color: const Color(0xFFE0A118),
+      color: FtTheme.warning,
     ),
     _ReportMetricData(
       label: 'Lost',
       value: '$lost',
       icon: Icons.cancel_outlined,
       color: const Color(0xFFE24343),
-    ),
-    _ReportMetricData(
-      label: 'Deal Value',
-      value: _currency(_dealValue(deals)),
-      icon: Icons.currency_rupee_rounded,
-      color: const Color(0xFF7650D6),
     ),
   ];
 }
@@ -1385,13 +1522,13 @@ List<_ReportMetricData> _visitMetrics(List<VisitItem> visits) {
       label: 'Completed',
       value: '$completed',
       icon: Icons.check_circle_outline_rounded,
-      color: const Color(0xFF159451),
+      color: FtTheme.success,
     ),
     _ReportMetricData(
       label: 'Upcoming',
       value: '$upcoming',
       icon: Icons.calendar_month_rounded,
-      color: const Color(0xFFE0A118),
+      color: FtTheme.warning,
     ),
     _ReportMetricData(
       label: 'Missed',
@@ -1419,7 +1556,7 @@ class _ReportMetricStrip extends StatelessWidget {
                 margin: const EdgeInsets.only(right: 6),
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   border: Border.all(color: const Color(0xFFE0E8F3)),
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: const [
@@ -1433,7 +1570,7 @@ class _ReportMetricStrip extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(metric.icon, color: metric.color, size: 17),
+                    FtAppIcon(metric.icon, color: metric.color, size: 17),
                     const SizedBox(height: 3),
                     Text(
                       metric.label,
@@ -1465,59 +1602,601 @@ class _ReportMetricStrip extends StatelessWidget {
       );
 }
 
-class _DealStageSummary extends StatelessWidget {
-  const _DealStageSummary({required this.deals});
+class _ReportMetricGrid extends StatelessWidget {
+  const _ReportMetricGrid({required this.metrics});
+
+  final List<_ReportMetricData> metrics;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          const gap = 10.0;
+          final width = (constraints.maxWidth - gap) / 2;
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final metric in metrics)
+                SizedBox(
+                  width: width,
+                  child: Container(
+                    height: 58,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: metric.color.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        FtAppIcon(metric.icon, color: metric.color, size: 23),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                metric.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: _reportInk,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                metric.value,
+                                style: const TextStyle(
+                                  color: _reportInk,
+                                  fontSize: 17,
+                                  height: 1.1,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      );
+}
+
+class _LeadTotalCard extends StatelessWidget {
+  const _LeadTotalCard({required this.current, required this.previous});
+
+  final int current;
+  final int previous;
+
+  @override
+  Widget build(BuildContext context) {
+    final delta = current - previous;
+    final deltaColor =
+        delta < 0 ? const Color(0xFFDC3D54) : const Color(0xFF13A95B);
+    final deltaText = delta == 0
+        ? 'No change vs last period'
+        : '${delta > 0 ? '+' : ''}$delta vs last period';
+    return Container(
+      height: 92,
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5EAF2)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0C17365F),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          const FtAppIcon(Icons.groups_rounded, color: _reportBlue, size: 36),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text(
+                  'Total Leads',
+                  style: TextStyle(
+                    color: _reportInk,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  '$current',
+                  style: const TextStyle(
+                    color: _reportInk,
+                    fontSize: 25,
+                    height: 1.1,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  deltaText,
+                  style: TextStyle(
+                    color: deltaColor,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          FtAppIcon(
+            delta < 0 ? Icons.trending_down_rounded : Icons.trending_up_rounded,
+            color: deltaColor,
+            size: 38,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LeadSourcesCard extends StatelessWidget {
+  const _LeadSourcesCard({required this.leads});
+
+  final List<LeadItem> leads;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = _groupCounts(
+      leads,
+      (lead) => lead.source.trim().isEmpty ? 'Not specified' : lead.source,
+    );
+    final entries = counts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final segments = [
+      for (var index = 0; index < entries.length; index++)
+        _DonutSegment(
+          label: entries[index].key,
+          count: entries[index].value,
+          color: _reportChartColors[index % _reportChartColors.length],
+        ),
+    ];
+    return _ReportCard(
+      title: 'Leads by Source',
+      icon: Icons.donut_large_rounded,
+      child: Row(
+        children: [
+          _DonutChart(
+            segments: segments,
+            centerValue: '${leads.length}',
+            centerLabel: 'Total',
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: entries.isEmpty
+                ? const Text(
+                    'No lead source data',
+                    style: TextStyle(color: _reportMuted, fontSize: 11),
+                  )
+                : Column(
+                    children: [
+                      for (var index = 0;
+                          index < entries.take(4).length;
+                          index++)
+                        _DonutLegendRow(
+                          label: entries[index].key,
+                          count: entries[index].value,
+                          color: segments[index].color,
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecentLeadsCard extends StatelessWidget {
+  const _RecentLeadsCard({
+    required this.leads,
+    required this.onViewAll,
+  });
+
+  final List<LeadItem> leads;
+  final VoidCallback onViewAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final recent = [...leads]..sort((a, b) {
+        final dateA = _parseReportDate(a.createdAt);
+        final dateB = _parseReportDate(b.createdAt);
+        if (dateA == null) return dateB == null ? 0 : 1;
+        if (dateB == null) return -1;
+        return dateB.compareTo(dateA);
+      });
+    final shown = recent.take(3).toList();
+    return _ReportCard(
+      title: 'Recent Leads',
+      icon: Icons.person_search_rounded,
+      trailing: TextButton(
+        onPressed: onViewAll,
+        style: TextButton.styleFrom(
+          foregroundColor: _reportBlue,
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(58, 28),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: const Text(
+          'View All →',
+          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+        ),
+      ),
+      child: shown.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Text(
+                  'No leads in this period',
+                  style: TextStyle(color: _reportMuted, fontSize: 11),
+                ),
+              ),
+            )
+          : Column(
+              children: [
+                for (var index = 0; index < shown.length; index++) ...[
+                  _RecentLeadRow(lead: shown[index]),
+                  if (index != shown.length - 1)
+                    const Divider(height: 1, indent: 44),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+class _RecentLeadRow extends StatelessWidget {
+  const _RecentLeadRow({required this.lead});
+
+  final LeadItem lead;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = lead.contactName.trim().isNotEmpty
+        ? lead.contactName.trim()
+        : lead.companyName.trim();
+    final date = _parseReportDate(lead.createdAt);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: const Color(0xFFEAF2FF),
+            child: Text(
+              name.isEmpty ? '?' : name[0].toUpperCase(),
+              style: const TextStyle(
+                color: _reportBlue,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name.isEmpty ? 'Unnamed lead' : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _reportInk,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  lead.source.trim().isEmpty ? 'Not specified' : lead.source,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _reportMuted,
+                    fontSize: 9,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            date == null ? '—' : '${date.day} ${_monthShort(date.month)}',
+            style: const TextStyle(
+              color: _reportMuted,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DealStageDonutCard extends StatelessWidget {
+  const _DealStageDonutCard({required this.deals});
 
   final List<DealReportRecord> deals;
 
   @override
   Widget build(BuildContext context) {
     const stages = [
-      ('prospecting', 'Prospecting', Color(0xFFE8EEF8)),
-      ('proposal', 'Proposal', Color(0xFFDCEBFF)),
-      ('negotiation', 'Negotiation', Color(0xFFFFF1D8)),
-      ('won', 'Won', Color(0xFFD2F4D9)),
+      ('Prospecting', Color(0xFF1985F5)),
+      ('Proposal', Color(0xFF35C984)),
+      ('Negotiation', Color(0xFFFFB31A)),
+      ('Won', Color(0xFFF04E95)),
     ];
-    return Row(
-      children: [
-        for (var index = 0; index < stages.length; index++) ...[
-          if (index > 0)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 2),
-              child: Icon(Icons.chevron_right_rounded,
-                  size: 16, color: _reportMuted),
-            ),
+    final counts = _groupCounts(deals, (deal) => _dealStageLabel(deal.stage));
+    final segments = [
+      for (final stage in stages)
+        _DonutSegment(
+          label: stage.$1,
+          count: counts[stage.$1] ?? 0,
+          color: stage.$2,
+        ),
+    ];
+    return _ReportCard(
+      title: 'Deals by Stage',
+      icon: Icons.layers_rounded,
+      child: Row(
+        children: [
+          _DonutChart(
+            segments: segments,
+            centerValue: '${deals.length}',
+            centerLabel: 'Deals',
+          ),
+          const SizedBox(width: 14),
           Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
-              decoration: BoxDecoration(
-                color: stages[index].$3,
-                borderRadius: BorderRadius.circular(10),
+            child: Column(
+              children: [
+                for (final segment in segments)
+                  _DonutLegendRow(
+                    label: segment.label,
+                    count: segment.count,
+                    color: segment.color,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+const _reportChartColors = [
+  Color(0xFF1787F5),
+  Color(0xFF9655EE),
+  Color(0xFF12C9BC),
+  Color(0xFFFFA323),
+];
+
+class _DonutSegment {
+  const _DonutSegment({
+    required this.label,
+    required this.count,
+    required this.color,
+  });
+
+  final String label;
+  final int count;
+  final Color color;
+}
+
+class _DonutChart extends StatelessWidget {
+  const _DonutChart({
+    required this.segments,
+    required this.centerValue,
+    required this.centerLabel,
+  });
+
+  final List<_DonutSegment> segments;
+  final String centerValue;
+  final String centerLabel;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 112,
+        height: 112,
+        child: CustomPaint(
+          painter: _DonutPainter(segments),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  centerValue,
+                  style: const TextStyle(
+                    color: _reportInk,
+                    fontSize: 20,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  centerLabel,
+                  style: const TextStyle(
+                    color: _reportMuted,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _DonutPainter extends CustomPainter {
+  const _DonutPainter(this.segments);
+
+  final List<_DonutSegment> segments;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const strokeWidth = 18.0;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.shortestSide - strokeWidth) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final total = segments.fold<int>(0, (sum, segment) => sum + segment.count);
+    final track = Paint()
+      ..color = const Color(0xFFE8EEF7)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+    canvas.drawArc(rect, 0, math.pi * 2, false, track);
+    if (total == 0) return;
+    var start = -math.pi / 2;
+    for (final segment in segments.where((item) => item.count > 0)) {
+      final sweep = segment.count / total * math.pi * 2;
+      final paint = Paint()
+        ..color = segment.color
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.butt
+        ..strokeWidth = strokeWidth;
+      canvas.drawArc(rect, start, sweep, false, paint);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
+      oldDelegate.segments != segments;
+}
+
+class _DonutLegendRow extends StatelessWidget {
+  const _DonutLegendRow({
+    required this.label,
+    required this.count,
+    required this.color,
+  });
+
+  final String label;
+  final int count;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _reportInk,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
+            ),
+            Text(
+              '$count',
+              style: const TextStyle(
+                color: _reportInk,
+                fontSize: 11,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _VisitTotalCard extends StatelessWidget {
+  const _VisitTotalCard({required this.metric});
+
+  final _ReportMetricData metric;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 82,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF0864E8), Color(0xFF168EF6)],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x331A78EA),
+              blurRadius: 10,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.2),
+                shape: BoxShape.circle,
+              ),
+              child: const FtAppIcon(
+                Icons.show_chart_rounded,
+                color: Colors.white,
+                size: 27,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    stages[index].$2,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 8, color: _reportInk),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${deals.where((deal) => deal.stage == stages[index].$1).length}',
+                    metric.label,
                     style: const TextStyle(
-                      color: _reportInk,
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    metric.value,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      height: 1.1,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
-      ],
-    );
-  }
+            const FtAppIcon(
+              Icons.trending_up_rounded,
+              color: Colors.white,
+              size: 34,
+            ),
+          ],
+        ),
+      );
 }
 
 class _TrendSeries {
@@ -1586,14 +2265,19 @@ class _ChartLegend extends StatelessWidget {
 }
 
 class _LineChart extends StatelessWidget {
-  const _LineChart({required this.series, required this.range});
+  const _LineChart({
+    required this.series,
+    required this.range,
+    this.compact = false,
+  });
 
   final List<_TrendSeries> series;
   final _ReportRange range;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 162,
+        height: compact ? 78 : 162,
         width: double.infinity,
         child: CustomPaint(
           painter: _TrendPainter(series: series, range: range),
@@ -1928,7 +2612,7 @@ class _ReportCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFE3EAF4)),
           boxShadow: const [
@@ -1941,7 +2625,7 @@ class _ReportCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icon, size: 17, color: _reportInk),
+                FtAppIcon(icon, size: 17, color: _reportInk),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -1978,7 +2662,7 @@ class _ReportNotice extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(
+            FtAppIcon(
               isError
                   ? Icons.error_outline_rounded
                   : Icons.info_outline_rounded,
@@ -2131,12 +2815,6 @@ String _currency(double value) {
     groups.insert(0, prefix.substring(start, end));
   }
   return '₹${groups.join(',')},$lastThree';
-}
-
-String _changeLabel(num current, num previous) {
-  if (previous == 0) return current == 0 ? 'No change' : 'New in period';
-  final change = ((current - previous) / previous * 100).round();
-  return '${change >= 0 ? '↑' : '↓'} ${change.abs()}% vs previous period';
 }
 
 Future<void> _saveCsv(

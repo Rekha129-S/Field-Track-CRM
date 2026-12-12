@@ -376,7 +376,11 @@ create table if not exists public.customer_visits (
   revisit_date date,
   meeting_time time,
   created_at timestamptz not null default now(),
-  constraint customer_visits_feedback_valid check (feedback is null or feedback in ('good', 'average', 'poor')),
+  constraint customer_visits_feedback_valid check (
+    feedback is null or feedback in (
+      'good', 'average', 'poor', 'successful', 'follow-up', 'not interested', 'other'
+    )
+  ),
   constraint customer_visits_duration_nonnegative check (duration_minutes is null or duration_minutes >= 0),
   constraint customer_visits_revisit_pair check ((revisit_date is null) = (meeting_time is null))
 );

@@ -319,20 +319,18 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
   Future<void> _uploadDocuments() async {
     if (!await _saveDetails()) return;
     try {
-      final selection = await FilePicker.platform.pickFiles(
+      final selection = await FilePicker.pickFiles(
         type: FileType.any,
-        allowMultiple: true,
-        withData: true,
       );
-      if (selection == null || selection.files.isEmpty || !mounted) return;
+      if (selection.isEmpty || !mounted) return;
       final userId = FtSupabase.user?.id;
       if (userId == null) throw StateError('Sign in before uploading files.');
 
       final uploadedPaths = <String>[];
       try {
-        for (final file in selection.files) {
-          final bytes = file.bytes;
-          if (bytes == null || bytes.isEmpty) {
+        for (final file in selection) {
+          final bytes = await file.readAsBytes();
+          if (bytes.isEmpty) {
             throw StateError('Could not read ${file.name}. Select it again.');
           }
           if (bytes.length > 20 * 1024 * 1024) {
@@ -648,18 +646,18 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
     final distance = _distanceMeters;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F6FF),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B4DB3),
+        backgroundColor: const Color(0xFF1768F2),
         foregroundColor: Colors.white,
         leading: IconButton(
           tooltip: 'Back to visits',
           onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const FtAppIcon(Icons.arrow_back_rounded),
         ),
         title: const Row(
           children: [
-            Icon(Icons.location_on_rounded, size: 31),
+            FtAppIcon(Icons.location_on_rounded, size: 31),
             SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -728,7 +726,10 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
                             color: Color(0xFFCF123C),
                             width: 1.6,
                           ),
-                          backgroundColor: const Color(0xFFFFF0F2),
+                          backgroundColor:
+                              Theme.of(context).brightness == Brightness.dark
+                                  ? const Color(0xFF3B202B)
+                                  : const Color(0xFFFFF0F2),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(18),
                           ),
@@ -740,7 +741,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
                                   strokeWidth: 2,
                                 ),
                               )
-                            : const Icon(Icons.stop_rounded),
+                            : const FtAppIcon(Icons.stop_rounded),
                         label: Text(
                           _busyAction ? 'Ending visit…' : 'End Visit',
                           style: const TextStyle(
@@ -769,28 +770,28 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
               },
               destinations: const [
                 NavigationDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home_rounded),
+                  icon: FtAppIcon(Icons.home_outlined),
+                  selectedIcon: FtAppIcon(Icons.home_rounded),
                   label: 'Home',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.people_outline_rounded),
-                  selectedIcon: Icon(Icons.people_rounded),
+                  icon: FtAppIcon(Icons.people_outline_rounded),
+                  selectedIcon: FtAppIcon(Icons.people_rounded),
                   label: 'Leads',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.place_outlined),
-                  selectedIcon: Icon(Icons.place_rounded),
+                  icon: FtAppIcon(Icons.place_outlined),
+                  selectedIcon: FtAppIcon(Icons.place_rounded),
                   label: 'Visits',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.handshake_outlined),
-                  selectedIcon: Icon(Icons.handshake_rounded),
+                  icon: FtAppIcon(Icons.handshake_outlined),
+                  selectedIcon: FtAppIcon(Icons.handshake_rounded),
                   label: 'Deals',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.grid_view_outlined),
-                  selectedIcon: Icon(Icons.grid_view_rounded),
+                  icon: FtAppIcon(Icons.grid_view_outlined),
+                  selectedIcon: FtAppIcon(Icons.grid_view_rounded),
                   label: 'More',
                 ),
               ],
@@ -807,7 +808,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
           width: 52,
           height: 52,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(28),
             boxShadow: const [
               BoxShadow(
@@ -817,7 +818,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
               ),
             ],
           ),
-          child: const Icon(
+          child: const FtAppIcon(
             Icons.storefront_rounded,
             color: Color(0xFF123C91),
           ),
@@ -856,7 +857,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
           ),
           child: Row(
             children: [
-              const Icon(
+              const FtAppIcon(
                 Icons.timer_outlined,
                 color: Color(0xFF1646A1),
                 size: 21,
@@ -904,7 +905,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
               color: const Color(0xFFEAF2FF),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(
+            child: const FtAppIcon(
               Icons.apartment_rounded,
               size: 32,
               color: Color(0xFF168BC4),
@@ -928,7 +929,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    const Icon(
+                    const FtAppIcon(
                       Icons.location_on_rounded,
                       size: 15,
                       color: Color(0xFF54709E),
@@ -953,8 +954,8 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
                   const SizedBox(height: 3),
                   Text(
                     customer!.mobile,
-                    style: const TextStyle(
-                      color: Color(0xFF64748B),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontSize: 11,
                     ),
                   ),
@@ -983,7 +984,8 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: Color(0xFF0D1D48)),
+          const FtAppIcon(Icons.chevron_right_rounded,
+              color: Color(0xFF0D1D48)),
         ],
       ),
     );
@@ -1047,10 +1049,10 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
                 tooltip: 'Refresh GPS',
                 onPressed: () => _refreshLocation(showMessage: true),
                 style: IconButton.styleFrom(
-                  backgroundColor: Colors.white,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
                   foregroundColor: const Color(0xFF122D70),
                 ),
-                icon: const Icon(Icons.my_location_rounded),
+                icon: const FtAppIcon(Icons.my_location_rounded),
               ),
             ),
           ],
@@ -1077,7 +1079,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16, color: color),
+              FtAppIcon(icon, size: 16, color: color),
               const SizedBox(width: 5),
               Text(
                 label,
@@ -1089,7 +1091,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
               ),
               if (label.startsWith('Within')) ...[
                 const SizedBox(width: 4),
-                Icon(Icons.check_circle_rounded, size: 15, color: color),
+                FtAppIcon(Icons.check_circle_rounded, size: 15, color: color),
               ],
             ],
           ),
@@ -1145,7 +1147,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
   }) =>
       Row(
         children: [
-          Icon(icon, color: const Color(0xFF123E9C), size: 25),
+          FtAppIcon(icon, color: const Color(0xFF123E9C), size: 25),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -1195,7 +1197,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
           children: [
             Row(
               children: [
-                const Icon(
+                const FtAppIcon(
                   Icons.edit_note_rounded,
                   color: Color(0xFF1450B4),
                   size: 25,
@@ -1230,7 +1232,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
                           dimension: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.save_outlined),
+                      : const FtAppIcon(Icons.save_outlined),
                 ),
               ],
             ),
@@ -1255,7 +1257,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
       _VisitAction(
         label: 'Add Photo',
         icon: Icons.photo_camera_rounded,
-        color: const Color(0xFF1454D1),
+        color: const Color(0xFF1768F2),
         onTap: () => _runAction(_capturePhoto),
       ),
       _VisitAction(
@@ -1318,7 +1320,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
         padding: const EdgeInsets.only(top: 7),
         child: Row(
           children: [
-            Icon(icon, size: 17, color: const Color(0xFF31568E)),
+            FtAppIcon(icon, size: 17, color: const Color(0xFF31568E)),
             const SizedBox(width: 7),
             Expanded(
               child: Text(
@@ -1358,7 +1360,7 @@ class _ActiveVisitPageState extends State<ActiveVisitPage> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(
+            const FtAppIcon(
               Icons.error_outline_rounded,
               color: Color(0xFFBE123C),
             ),
@@ -1396,7 +1398,7 @@ class _VisitActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: enabled ? action.onTap : null,
@@ -1413,7 +1415,7 @@ class _VisitActionTile extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(action.icon, color: action.color, size: 24),
+                FtAppIcon(action.icon, color: action.color, size: 24),
                 const SizedBox(height: 5),
                 Text(
                   action.label,
@@ -1584,7 +1586,7 @@ class _VisitFollowUpSheetState extends State<_VisitFollowUpSheet> {
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: _pickNextFollowUp,
-                  icon: const Icon(Icons.event_available_outlined),
+                  icon: const FtAppIcon(Icons.event_available_outlined),
                   label: Text(
                     _nextFollowUpAt == null
                         ? 'Schedule next follow-up'

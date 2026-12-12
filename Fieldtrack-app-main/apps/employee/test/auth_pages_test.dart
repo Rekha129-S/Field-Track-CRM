@@ -3,6 +3,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('login presents the field-operations design on a phone',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(home: LoginPage(onLoggedIn: () {})),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('HRM'), findsOneWidget);
+    expect(find.text('CRM'), findsOneWidget);
+    expect(find.text('Field Visits'), findsOneWidget);
+    expect(find.text('Forgot password?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('employee can open signup and see password mismatch feedback',
       (tester) async {
     await tester.pumpWidget(

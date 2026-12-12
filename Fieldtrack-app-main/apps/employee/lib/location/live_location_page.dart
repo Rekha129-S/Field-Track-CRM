@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:ft_core/ft_core.dart';
 import 'package:ft_supabase/ft_supabase.dart';
-import 'package:ft_ui/ft_ui.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:ft_ui/ft_ui.dart' show FtAppIcon;
 
 import 'live_location_tracker.dart';
 
@@ -33,6 +33,7 @@ class _LiveLocationPageState extends State<LiveLocationPage>
   bool _loadingClients = true;
   bool _updatingSharing = false;
   bool _sharingNow = false;
+  bool _humanitarianLayer = false;
   late bool _sharingEnabled;
   final _mapController = MapController();
   late final AnimationController _pulse = AnimationController(
@@ -193,12 +194,181 @@ class _LiveLocationPageState extends State<LiveLocationPage>
     } catch (_) {}
   }
 
+  Future<void> _showTrackingDetails() async {
+    final point =
+        widget.tracker.latest ?? (_history.isNotEmpty ? _history.first : null);
+    final nearestClient = _nearestClient(point);
+    final address = point?.address.trim();
+    final currentLocation = point == null
+        ? 'Waiting for GPS fix'
+        : address != null &&
+                address.isNotEmpty &&
+                address.toLowerCase() != 'live location'
+            ? address
+            : '${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}';
+    final sharedAt = DateTime.tryParse(point?.sharedAt ?? '')?.toLocal();
+    final lastUpdate = sharedAt == null
+        ? '--'
+        : TimeOfDay.fromDateTime(sharedAt).format(context);
+    final gpsStatus = widget.tracker.isLive
+        ? 'Live'
+        : widget.tracker.state == LiveTrackingState.waitingForFix
+            ? 'Waiting'
+            : point == null
+                ? 'Offline'
+                : 'Last seen';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * .78,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Tracking details',
+                  style: TextStyle(
+                    color: Color(0xFF10214A),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              _LiveTrackingMetricsCard(
+                currentLocation: currentLocation,
+                lastUpdate: lastUpdate,
+                gpsStatus: gpsStatus,
+                onTap: point == null
+                    ? null
+                    : () => _centerMap(point.lat, point.lng),
+              ),
+              if (widget.tracker.error != null) ...[
+                const SizedBox(height: 10),
+                _LiveNotice(
+                  icon: Icons.error_outline_rounded,
+                  message: widget.tracker.error!,
+                  color: const Color(0xFFB42318),
+                  background: const Color(0xFFFFECEC),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Card(
+                elevation: 0,
+                color: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: Color(0xFFE0E9FA)),
+                ),
+                child: ExpansionTile(
+                  leading: const FtAppIcon(
+                    Icons.my_location_rounded,
+                    color: Color(0xFF1768F2),
+                  ),
+                  title: const Text(
+                    'Tracking controls',
+                    style: TextStyle(
+                      color: Color(0xFF10214A),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  subtitle: Text(
+                    _sharing
+                        ? 'Location sharing is on'
+                        : 'Location sharing is off',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  children: [
+                    SwitchListTile(
+                      title: const Text('Map style'),
+                      subtitle: Text(
+                        _humanitarianLayer
+                            ? 'Humanitarian map'
+                            : 'Standard map',
+                      ),
+                      value: _humanitarianLayer,
+                      onChanged: (value) =>
+                          setState(() => _humanitarianLayer = value),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                      child: _LiveSharingCard(
+                        sharing: _sharing,
+                        updating: _updatingSharing,
+                        sharingNow: _sharingNow,
+                        onChanged: _setSharingEnabled,
+                        onShareNow: !widget.onShift || !_sharing || _sharingNow
+                            ? null
+                            : _shareCurrentLocation,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Nearby Area',
+                      style: TextStyle(
+                        color: Color(0xFF10214A),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: nearestClient == null || point == null
+                        ? null
+                        : () => _centerMap(
+                              nearestClient.latitude!,
+                              nearestClient.longitude!,
+                            ),
+                    iconAlignment: IconAlignment.end,
+                    icon:
+                        const FtAppIcon(Icons.arrow_forward_rounded, size: 15),
+                    label: const Text('View Map'),
+                  ),
+                ],
+              ),
+              if (_loadingClients)
+                const LinearProgressIndicator(minHeight: 2)
+              else if (_clientsError != null)
+                _LiveNotice(
+                  icon: Icons.error_outline_rounded,
+                  message: 'Nearby clients unavailable: $_clientsError',
+                  color: const Color(0xFFB42318),
+                  background: const Color(0xFFFFECEC),
+                )
+              else if (nearestClient == null || point == null)
+                const _NearbyClientCard(
+                  name: 'No saved client locations nearby',
+                  distance: 'Client locations within 5 km will appear here.',
+                )
+              else
+                _NearbyClientCard(
+                  name: nearestClient.name,
+                  distance: _formatDistance(_distanceTo(point, nearestClient)),
+                ),
+              const SizedBox(height: 8),
+              _buildLocationHistory(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final point =
         widget.tracker.latest ?? (_history.isNotEmpty ? _history.first : null);
     final live = widget.tracker.isLive && point != null;
-    final nearestClient = _nearestClient(point);
     final user = FtSupabase.user;
     final name = widget.profile?.fullName?.trim().isNotEmpty == true
         ? widget.profile!.fullName!.trim()
@@ -211,127 +381,47 @@ class _LiveLocationPageState extends State<LiveLocationPage>
     final initial = name.isEmpty ? '?' : name[0].toUpperCase();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F6FF),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        toolbarHeight: 52,
-        backgroundColor: const Color(0xFF1454D1),
-        foregroundColor: Colors.white,
+        toolbarHeight: 60,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: const Color(0xFF10214A),
+        elevation: 0,
+        surfaceTintColor: Colors.white,
+        titleSpacing: 4,
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const FtAppIcon(
+            Icons.arrow_back_rounded,
+            color: Color(0xFF1768F2),
+            size: 27,
+          ),
+        ),
         title: const Text(
           'Live GPS',
-          style: TextStyle(fontWeight: FontWeight.w800),
+          style: TextStyle(
+            color: Color(0xFF10214A),
+            fontWeight: FontWeight.w900,
+            fontSize: 20,
+          ),
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh location',
-            onPressed: () {
-              _loadHistory();
-              _loadClients();
-            },
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 20),
-        children: [
-          _buildMap(point, live, nearestClient),
-          const SizedBox(height: 8),
-          _LiveDutyCard(
-            name: name,
-            role: role,
-            initial: initial,
-            onDuty: widget.onShift,
-          ),
-          const SizedBox(height: 8),
-          _LiveCurrentLocationCard(
-            text: point == null
-                ? 'Waiting for GPS fix'
-                : '${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}',
-            onTap:
-                point == null ? null : () => _centerMap(point.lat, point.lng),
-          ),
-          const SizedBox(height: 8),
-          _LiveSharingCard(
-            sharing: _sharing,
-            updating: _updatingSharing,
-            sharingNow: _sharingNow,
-            onChanged: _setSharingEnabled,
-            onShareNow: !widget.onShift || !_sharing || _sharingNow
-                ? null
-                : _shareCurrentLocation,
-          ),
-          if (widget.tracker.error != null) ...[
-            const SizedBox(height: 8),
-            _LiveNotice(
-              icon: Icons.error_outline_rounded,
-              message: widget.tracker.error!,
-              color: const Color(0xFFB42318),
-              background: const Color(0xFFFFECEC),
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+        child: Column(
+          children: [
+            Expanded(child: _buildMap(point, live, name)),
+            const SizedBox(height: 12),
+            _LiveDutyCard(
+              name: name,
+              role: role,
+              initial: initial,
+              onDuty: widget.onShift,
+              onTap: _showTrackingDetails,
             ),
           ],
-          if (widget.tracker.backgroundTrackingLimited) ...[
-            const SizedBox(height: 8),
-            const _LiveNotice(
-              icon: Icons.info_outline_rounded,
-              message:
-                  'Live GPS works while this screen is open. Allow location '
-                  'all the time to continue tracking in the background.',
-              color: Color(0xFF9A5A00),
-              background: Color(0xFFFFF5E5),
-            ),
-          ],
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Nearby Area',
-                  style: TextStyle(
-                    color: Color(0xFF10214A),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: nearestClient == null || point == null
-                    ? null
-                    : () => _centerMap(
-                          nearestClient.latitude!,
-                          nearestClient.longitude!,
-                        ),
-                iconAlignment: IconAlignment.end,
-                icon: const Icon(Icons.arrow_forward_rounded, size: 15),
-                label: const Text('View Map'),
-                style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF1454D1),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-            ],
-          ),
-          if (_loadingClients)
-            const LinearProgressIndicator(minHeight: 2)
-          else if (_clientsError != null)
-            _LiveNotice(
-              icon: Icons.error_outline_rounded,
-              message: 'Nearby clients unavailable: $_clientsError',
-              color: const Color(0xFFB42318),
-              background: const Color(0xFFFFECEC),
-            )
-          else if (nearestClient == null || point == null)
-            const _NearbyClientCard(
-              name: 'No saved client locations nearby',
-              distance: 'Client locations within 5 km will appear here.',
-            )
-          else
-            _NearbyClientCard(
-              name: nearestClient.name,
-              distance: _formatDistance(_distanceTo(point, nearestClient)),
-            ),
-          const SizedBox(height: 8),
-          _buildLocationHistory(),
-        ],
+        ),
       ),
     );
   }
@@ -339,127 +429,125 @@ class _LiveLocationPageState extends State<LiveLocationPage>
   Widget _buildMap(
     LocationPing? point,
     bool live,
-    DistributorItem? nearestClient,
+    String employeeName,
   ) {
     final latitude = point?.lat;
     final longitude = point?.lng;
     final time = DateTime.tryParse(point?.sharedAt ?? '');
     final liveLabel = live
-        ? 'Live · ${time == null ? 'now' : TimeOfDay.fromDateTime(time.toLocal()).format(context)}'
+        ? 'LIVE • ${time == null ? 'now' : TimeOfDay.fromDateTime(time.toLocal()).format(context)}'
         : widget.tracker.state == LiveTrackingState.waitingForFix
             ? 'Waiting for GPS fix'
-            : 'Last location';
+            : time == null
+                ? 'Last location'
+                : 'LAST LOCATION • ${TimeOfDay.fromDateTime(time.toLocal()).format(context)}';
 
-    return SizedBox(
-      height: 290,
-      child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(
-          bottom: Radius.circular(18),
-        ),
-        child: Stack(
-          children: [
-            if (latitude != null && longitude != null)
-              FlutterMap(
-                mapController: _mapController,
-                options: MapOptions(
-                  initialCenter: LatLng(latitude, longitude),
-                  initialZoom: 15,
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: const Color(0xFFE5ECF8)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x161C3B70),
+            blurRadius: 16,
+            offset: Offset(0, 5),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          if (latitude != null && longitude != null)
+            FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: LatLng(latitude, longitude),
+                initialZoom: 15,
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: _humanitarianLayer
+                      ? 'https://tile.openstreetmap.fr/hot/{z}/{x}/{y}.png'
+                      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'app.fieldtrack.employee',
                 ),
-                children: [
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'app.fieldtrack.employee',
-                  ),
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: LatLng(latitude, longitude),
-                        width: 190,
-                        height: 110,
-                        alignment: Alignment.bottomCenter,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _LiveMapCallout(
-                              text:
-                                  '${latitude.toFixed(5)}, ${longitude.toFixed(5)}',
-                            ),
-                            const SizedBox(height: 2),
-                            _LiveLocationMarker(
-                              animation: _pulse,
-                              live: live,
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (nearestClient?.latitude != null &&
-                          nearestClient?.longitude != null)
-                        Marker(
-                          point: LatLng(
-                            nearestClient!.latitude!,
-                            nearestClient.longitude!,
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: LatLng(latitude, longitude),
+                      width: 190,
+                      height: 110,
+                      alignment: Alignment.bottomCenter,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _LiveMapCallout(text: employeeName.toUpperCase()),
+                          const SizedBox(height: 2),
+                          _LiveLocationMarker(
+                            animation: _pulse,
+                            live: live,
                           ),
-                          width: 42,
-                          height: 48,
-                          child: const Icon(
-                            Icons.apartment_rounded,
-                            color: Color(0xFF1454D1),
-                            size: 31,
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              )
-            else
-              Container(
-                color: const Color(0xFFE7EFF8),
-                alignment: Alignment.center,
-                child: const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.location_searching_rounded,
-                      color: Color(0xFF1454D1),
-                      size: 36,
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Waiting for your current location',
-                      style: TextStyle(
-                        color: Color(0xFF344A77),
-                        fontWeight: FontWeight.w700,
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-            Positioned(
-              top: 10,
-              left: 10,
-              child: _LiveMapStatus(label: liveLabel, live: live),
-            ),
-            if (latitude != null && longitude != null)
-              Positioned(
-                right: 12,
-                bottom: 12,
-                child: Material(
-                  color: Colors.white,
-                  elevation: 3,
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    tooltip: 'Center on my location',
-                    onPressed: () => _centerMap(latitude, longitude),
-                    icon: const Icon(
-                      Icons.my_location_rounded,
-                      color: Color(0xFF10214A),
+              ],
+            )
+          else
+            Container(
+              color: const Color(0xFFE7EFF8),
+              alignment: Alignment.center,
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FtAppIcon(
+                    Icons.location_searching_rounded,
+                    color: Color(0xFF1768F2),
+                    size: 36,
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Waiting for your current location',
+                    style: TextStyle(
+                      color: Color(0xFF344A77),
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
+                ],
               ),
-          ],
-        ),
+            ),
+          Positioned(
+            top: 14,
+            left: 14,
+            child: _LiveMapStatus(label: liveLabel, live: live),
+          ),
+          if (latitude != null && longitude != null)
+            Positioned(
+              right: 12,
+              bottom: 20,
+              child: _MapControlButton(
+                tooltip: 'Center on my location',
+                icon: Icons.my_location_rounded,
+                onPressed: () => _centerMap(latitude, longitude),
+                size: 58,
+              ),
+            ),
+          const Positioned(
+            left: 12,
+            bottom: 8,
+            child: Text(
+              '© OpenStreetMap contributors',
+              style: TextStyle(
+                color: Color(0xFF344A77),
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+                backgroundColor: Color(0xCCFFFFFF),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -472,9 +560,9 @@ class _LiveLocationPageState extends State<LiveLocationPage>
           side: const BorderSide(color: Color(0xFFE0E9FA)),
         ),
         child: ExpansionTile(
-          leading: const Icon(
+          leading: const FtAppIcon(
             Icons.history_rounded,
-            color: Color(0xFF1454D1),
+            color: Color(0xFF1768F2),
           ),
           title: const Text(
             'Location History',
@@ -499,9 +587,9 @@ class _LiveLocationPageState extends State<LiveLocationPage>
             ..._history.map(
               (item) => ListTile(
                 dense: true,
-                leading: const Icon(
+                leading: const FtAppIcon(
                   Icons.place_outlined,
-                  color: Color(0xFF1454D1),
+                  color: Color(0xFF1768F2),
                 ),
                 title: Text(
                   item.address.isNotEmpty ? item.address : item.label,
@@ -553,11 +641,39 @@ class _LiveMapStatus extends StatelessWidget {
               label,
               style: const TextStyle(
                 color: Color(0xFF10214A),
-                fontSize: 11,
+                fontSize: 13,
                 fontWeight: FontWeight.w800,
               ),
             ),
           ],
+        ),
+      );
+}
+
+class _MapControlButton extends StatelessWidget {
+  const _MapControlButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.size = 46,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Theme.of(context).colorScheme.surface,
+        elevation: 3,
+        borderRadius: BorderRadius.circular(size / 2),
+        child: IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          icon:
+              FtAppIcon(icon, color: const Color(0xFF1768F2), size: size * .48),
+          constraints: BoxConstraints.tightFor(width: size, height: size),
         ),
       );
 }
@@ -572,7 +688,7 @@ class _LiveMapCallout extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 178),
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(13),
           boxShadow: const [
             BoxShadow(
@@ -588,36 +704,23 @@ class _LiveMapCallout extends StatelessWidget {
             const CircleAvatar(
               radius: 15,
               backgroundColor: Color(0xFFEAF1FF),
-              child: Icon(
+              child: FtAppIcon(
                 Icons.person_rounded,
-                color: Color(0xFF1454D1),
+                color: Color(0xFF1768F2),
                 size: 19,
               ),
             ),
             const SizedBox(width: 8),
             Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'You are here',
-                    style: TextStyle(
-                      color: Color(0xFF10214A),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  Text(
-                    text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF53658C),
-                      fontSize: 9,
-                    ),
-                  ),
-                ],
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF10214A),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
             ),
           ],
@@ -631,96 +734,233 @@ class _LiveDutyCard extends StatelessWidget {
     required this.role,
     required this.initial,
     required this.onDuty,
+    required this.onTap,
   });
 
   final String name;
   final String role;
   final String initial;
   final bool onDuty;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE0E9FA)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x0B173DB5),
-              blurRadius: 8,
-              offset: Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 27,
-              backgroundColor: const Color(0xFFE7F0FF),
-              child: Text(
-                initial,
-                style: const TextStyle(
-                  color: Color(0xFF1454D1),
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
+  Widget build(BuildContext context) => Material(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(24),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: const Color(0xFFE0E9FA)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x0B173DB5),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
                 ),
-              ),
+              ],
             ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 30,
+                  backgroundColor: const Color(0xFFEAF2FF),
+                  child: Text(
+                    initial,
                     style: const TextStyle(
-                      color: Color(0xFF10214A),
-                      fontSize: 14,
+                      color: Color(0xFF1768F2),
+                      fontSize: 26,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
-                  Text(
-                    role,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        name.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF10214A),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        role,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF53658C),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: onDuty
+                        ? const Color(0xFFE0F8E3)
+                        : const Color(0xFFF0F2F7),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FtAppIcon(
+                        Icons.circle,
+                        size: 10,
+                        color: onDuty
+                            ? const Color(0xFF16A765)
+                            : const Color(0xFF8994AA),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        onDuty ? 'On Duty' : 'Off Duty',
+                        style: TextStyle(
+                          color: onDuty
+                              ? const Color(0xFF16834F)
+                              : const Color(0xFF64708A),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _LiveTrackingMetricsCard extends StatelessWidget {
+  const _LiveTrackingMetricsCard({
+    required this.currentLocation,
+    required this.lastUpdate,
+    required this.gpsStatus,
+    required this.onTap,
+  });
+
+  final String currentLocation;
+  final String lastUpdate;
+  final String gpsStatus;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: const Color(0xFFE0E9FA)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x0B173DB5),
+                  blurRadius: 10,
+                  offset: Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _TrackingMetric(
+                    icon: Icons.location_on_rounded,
+                    label: 'Current Location',
+                    value: currentLocation,
+                  ),
+                ),
+                const _MetricDivider(),
+                Expanded(
+                  child: _TrackingMetric(
+                    icon: Icons.access_time_rounded,
+                    label: 'Last Update',
+                    value: lastUpdate,
+                  ),
+                ),
+                const _MetricDivider(),
+                Expanded(
+                  child: _TrackingMetric(
+                    icon: Icons.signal_cellular_alt_rounded,
+                    label: 'GPS Status',
+                    value: gpsStatus,
+                    valueColor: gpsStatus == 'Live'
+                        ? const Color(0xFF16834F)
+                        : const Color(0xFF53658C),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _TrackingMetric extends StatelessWidget {
+  const _TrackingMetric({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.valueColor = const Color(0xFF10214A),
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color valueColor;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                FtAppIcon(icon, color: const Color(0xFF53658C), size: 17),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Color(0xFF53658C),
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-              decoration: BoxDecoration(
-                color:
-                    onDuty ? const Color(0xFFE7F8EF) : const Color(0xFFF0F2F7),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.circle,
-                    size: 8,
-                    color: onDuty
-                        ? const Color(0xFF16A765)
-                        : const Color(0xFF8994AA),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    onDuty ? 'On Duty' : 'Off Duty',
-                    style: TextStyle(
-                      color: onDuty
-                          ? const Color(0xFF16834F)
-                          : const Color(0xFF64708A),
                       fontSize: 10,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              value,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: valueColor,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ],
@@ -728,62 +968,14 @@ class _LiveDutyCard extends StatelessWidget {
       );
 }
 
-class _LiveCurrentLocationCard extends StatelessWidget {
-  const _LiveCurrentLocationCard({required this.text, required this.onTap});
-
-  final String text;
-  final VoidCallback? onTap;
+class _MetricDivider extends StatelessWidget {
+  const _MetricDivider();
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: const Color(0xFFF2F5FF),
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.location_on_rounded,
-                  color: Color(0xFF1454D1),
-                  size: 22,
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Current Location',
-                        style: TextStyle(
-                          color: Color(0xFF53658C),
-                          fontSize: 10,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        text,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF10214A),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: Color(0xFF53658C),
-                ),
-              ],
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Container(
+        height: 48,
+        width: 1,
+        color: const Color(0xFFCBD6E8),
       );
 }
 
@@ -814,9 +1006,9 @@ class _LiveSharingCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(
+                const FtAppIcon(
                   Icons.navigation_rounded,
-                  color: Color(0xFF1454D1),
+                  color: Color(0xFF1768F2),
                   size: 22,
                 ),
                 const SizedBox(width: 10),
@@ -869,11 +1061,11 @@ class _LiveSharingCard extends StatelessWidget {
                         height: 15,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.my_location_rounded, size: 16),
+                    : const FtAppIcon(Icons.my_location_rounded, size: 16),
                 label: Text(
                     sharingNow ? 'Getting GPS fix…' : 'Share Current Location'),
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF1454D1),
+                  foregroundColor: const Color(0xFF1768F2),
                   visualDensity: VisualDensity.compact,
                 ),
               ),
@@ -893,7 +1085,7 @@ class _NearbyClientCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: const Color(0xFFE0E9FA)),
           boxShadow: const [
@@ -913,9 +1105,9 @@ class _NearbyClientCard extends StatelessWidget {
                 color: const Color(0xFFEAF1FF),
                 borderRadius: BorderRadius.circular(11),
               ),
-              child: const Icon(
+              child: const FtAppIcon(
                 Icons.apartment_rounded,
-                color: Color(0xFF1454D1),
+                color: Color(0xFF1768F2),
                 size: 20,
               ),
             ),
@@ -972,7 +1164,7 @@ class _LiveNotice extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: color, size: 18),
+            FtAppIcon(icon, color: color, size: 18),
             const SizedBox(width: 7),
             Expanded(
               child: Text(
@@ -1011,7 +1203,7 @@ class _LiveLocationMarker extends StatelessWidget {
                     child: Container(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: FtTheme.emerald.withValues(
+                        color: const Color(0xFF1768F2).withValues(
                           alpha: 0.28 * (1 - animation.value * 0.6),
                         ),
                       ),
@@ -1021,7 +1213,9 @@ class _LiveLocationMarker extends StatelessWidget {
                   width: 18,
                   height: 18,
                   decoration: BoxDecoration(
-                    color: live ? FtTheme.emerald : Colors.redAccent,
+                    color: live
+                        ? const Color(0xFF1768F2)
+                        : const Color(0xFF8994AA),
                     shape: BoxShape.circle,
                     border: Border.all(color: Colors.white, width: 3),
                     boxShadow: const [

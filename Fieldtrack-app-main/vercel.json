@@ -2,8 +2,8 @@
   "version": 2,
   "framework": null,
   "installCommand": "echo \"Flutter dependencies are installed by the build script\"",
-  "buildCommand": "bash Fieldtrack-app-main/scripts/vercel-build.sh",
-  "outputDirectory": "Fieldtrack-app-main/apps/employee/build/web",
+  "buildCommand": "bash scripts/vercel-build.sh",
+  "outputDirectory": "apps/employee/build/web",
   "rewrites": [
     {
       "source": "/(.*)",

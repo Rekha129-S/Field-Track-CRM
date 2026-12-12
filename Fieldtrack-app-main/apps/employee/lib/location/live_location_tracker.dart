@@ -130,6 +130,9 @@ class LiveLocationTracker extends ChangeNotifier {
         return;
       }
 
+      _backgroundTrackingLimited =
+          kIsWeb || defaultTargetPlatform != TargetPlatform.android;
+
       // Android 13+: without this the foreground-service notification is hidden.
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         var backgroundLocation = await Permission.locationAlways.status;

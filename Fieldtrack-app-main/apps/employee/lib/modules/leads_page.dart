@@ -5,8 +5,8 @@ import 'package:ft_ui/ft_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../home/app_shell.dart';
+import 'fieldtrack_action_button.dart';
 import 'lists_pages.dart';
-import 'premium_form_ui.dart';
 
 class LeadsPage extends StatefulWidget {
   const LeadsPage({
@@ -142,6 +142,26 @@ class _LeadsPageState extends State<LeadsPage> {
                 : 'Could not open the phone app for this number.',
           ),
         ),
+      );
+    }
+  }
+
+  Future<void> _emailLead(String? email) async {
+    final address = email?.trim() ?? '';
+    if (address.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('No email address is saved for this lead.')),
+      );
+      return;
+    }
+    final opened = await launchUrl(
+      Uri(scheme: 'mailto', path: address),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open an email app.')),
       );
     }
   }
@@ -353,75 +373,40 @@ class _LeadsPageState extends State<LeadsPage> {
     const statusFilters = [
       (
         id: 'all',
-        label: 'All Leads',
-        icon: Icons.people_alt_rounded,
-        color: Color(0xFF2563EB),
+        label: 'All',
       ),
       (
         id: 'new',
         label: 'New',
-        icon: Icons.auto_awesome_rounded,
-        color: Color(0xFF3B82F6),
       ),
       (
         id: 'in_progress',
         label: 'In Progress',
-        icon: Icons.schedule_rounded,
-        color: Color(0xFFD97706),
       ),
       (
         id: 'converted',
         label: 'Converted',
-        icon: Icons.check_circle_rounded,
-        color: Color(0xFF16A34A),
-      ),
-      (
-        id: 'lost',
-        label: 'Lost',
-        icon: Icons.cancel_rounded,
-        color: Color(0xFFDC2626),
       ),
     ];
 
     return Scaffold(
-      backgroundColor: FtTheme.slate50,
+      backgroundColor: FtTheme.page,
       appBar: AppBar(
         toolbarHeight: 72,
-        backgroundColor: Colors.white,
-        leading: const Padding(
-          padding: EdgeInsets.only(left: 14),
-          child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: FtTheme.emeraldSoft,
-                borderRadius: BorderRadius.all(Radius.circular(12)),
-              ),
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: Icon(
-                  Icons.location_on_rounded,
-                  color: FtTheme.emeraldDark,
-                  size: 25,
-                ),
-              ),
-            ),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: FtTheme.slate900,
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: FtAppIcon(
+            Icons.arrow_back_rounded,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
         ),
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              'Fildo',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20),
-            ),
-            Text(
-              'by OnTym',
-              style: TextStyle(fontSize: 11, color: FtTheme.slate700),
-            ),
-          ],
-        ),
+        titleSpacing: 18,
+        scrolledUnderElevation: 0,
+        title: const FtBrandLockup(),
         actions: [
           IconButton(
             tooltip: 'Notifications',
@@ -430,7 +415,7 @@ class _LeadsPageState extends State<LeadsPage> {
                 builder: (_) => const NotificationsPage(),
               ),
             ),
-            icon: const Icon(Icons.notifications_none_rounded),
+            icon: const _LeadNotificationIcon(),
           ),
           if (widget.onOpenProfile != null)
             FtProfileMenuButton(
@@ -442,128 +427,85 @@ class _LeadsPageState extends State<LeadsPage> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Row(
               children: [
+                const FtIconSurface(
+                  icon: Icons.insights_rounded,
+                  size: 44,
+                  iconSize: 23,
+                ),
+                const SizedBox(width: 11),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'Leads',
-                        style:
-                            Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                  color: FtTheme.slate900,
-                                  fontWeight: FontWeight.w900,
-                                ),
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineSmall
+                            ?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 24,
+                              letterSpacing: -0.4,
+                            ),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
-                        'Manage and track your leads on the go',
-                        maxLines: 2,
+                      Text(
+                        'Manage and track your leads efficiently',
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: FtTheme.slate700,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 13,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  onPressed: _createLead,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  icon: const Icon(Icons.add_rounded, size: 19),
-                  label: const Text('Add Lead'),
-                ),
               ],
             ),
           ),
-          if (isMobile)
-            SizedBox(
-              height: 108,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 3,
-                ),
-                scrollDirection: Axis.horizontal,
-                itemCount: statusFilters.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 7),
-                itemBuilder: (context, index) {
-                  final filter = statusFilters[index];
-                  return _LeadStatusFilterCard(
-                    label: filter.label,
-                    count: statusCounts[filter.id] ?? 0,
-                    icon: filter.icon,
-                    color: filter.color,
-                    selected: _statusFilter == filter.id,
-                    onTap: () => setState(() {
-                      _statusFilter = filter.id;
-                      _advancedStatus = 'all';
-                    }),
-                  );
-                },
-              ),
-            )
-          else
-            SizedBox(
-              height: 70,
-              child: ListView.separated(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                scrollDirection: Axis.horizontal,
-                itemCount: statusFilters.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final filter = statusFilters[index];
-                  return FtCountFilterCard(
-                    label: filter.label,
-                    count: statusCounts[filter.id] ?? 0,
-                    selected: _statusFilter == filter.id,
-                    onTap: () => setState(() {
-                      _statusFilter = filter.id;
-                      _advancedStatus = 'all';
-                    }),
-                  );
-                },
-              ),
-            ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+            child: FtSegmentedControl<String>(
+              value: _statusFilter,
+              compact: true,
+              items: [
+                for (final filter in statusFilters)
+                  FtSegment(
+                    value: filter.id,
+                    label: '${filter.label} · ${statusCounts[filter.id] ?? 0}',
+                    icon: _statusFilterIcon(filter.id),
+                  ),
+              ],
+              onChanged: (value) => setState(() {
+                _statusFilter = value;
+                _advancedStatus = 'all';
+              }),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
             child: Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  child: FtSearchField(
                     controller: _search,
+                    hintText: 'Search leads by name, company...',
                     onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: 'Search leads by name, company...',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _search.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Clear search',
-                              onPressed: () {
-                                _search.clear();
-                                setState(() {});
-                              },
-                              icon: const Icon(Icons.close_rounded),
-                            ),
-                    ),
                   ),
                 ),
-                const SizedBox(width: 6),
-                IconButton.filledTonal(
+                const SizedBox(width: 8),
+                _LeadToolbarButton(
                   tooltip: 'Filter leads',
+                  icon: Icons.filter_alt_outlined,
                   onPressed: _showFilters,
-                  icon: const Icon(Icons.filter_list_rounded),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
                 PopupMenuButton<String>(
                   tooltip: 'Sort or export leads',
                   onSelected: (selection) {
@@ -588,17 +530,9 @@ class _LeadsPageState extends State<LeadsPage> {
                       child: Text('Export filtered CSV'),
                     ),
                   ],
-                  child: Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: FtTheme.emeraldSoft,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(
-                      Icons.swap_vert_rounded,
-                      color: FtTheme.emeraldDark,
-                    ),
+                  child: const _LeadToolbarButton(
+                    tooltip: 'Sort or export leads',
+                    icon: Icons.tune_rounded,
                   ),
                 ),
               ],
@@ -615,7 +549,7 @@ class _LeadsPageState extends State<LeadsPage> {
                     _advancedStatus = 'all';
                     _statusFilter = 'all';
                   }),
-                  icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
+                  icon: const FtAppIcon(Icons.filter_alt_off_rounded, size: 18),
                   label: const Text('Clear filters'),
                 ),
               ),
@@ -627,7 +561,7 @@ class _LeadsPageState extends State<LeadsPage> {
               onRefresh: _load,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
                 children: [
                   if (preview)
                     const Padding(
@@ -643,7 +577,6 @@ class _LeadsPageState extends State<LeadsPage> {
                       hasSearch: query.isNotEmpty ||
                           _statusFilter != 'all' ||
                           _ownerFilter != 'all',
-                      onCreate: _createLead,
                     )
                   else if (isMobile)
                     ...visible.map(
@@ -667,16 +600,17 @@ class _LeadsPageState extends State<LeadsPage> {
                             lead.phone,
                             whatsapp: true,
                           ),
+                          onEmail: () => _emailLead(lead.email),
                         ),
                       ),
                     )
                   else ...[
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(bottom: 6),
                       child: Text(
                         'Lead details · swipe horizontally',
                         style: TextStyle(
-                          color: FtTheme.slate700,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -686,9 +620,8 @@ class _LeadsPageState extends State<LeadsPage> {
                       scrollDirection: Axis.horizontal,
                       child: SizedBox(
                         width: _leadTableWidth,
-                        child: Card(
-                          margin: EdgeInsets.zero,
-                          clipBehavior: Clip.antiAlias,
+                        child: FtCard(
+                          padding: EdgeInsets.zero,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -737,6 +670,11 @@ class _LeadsPageState extends State<LeadsPage> {
               },
             )
           : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: FieldTrackActionButton(
+        label: 'Add Lead',
+        onPressed: _createLead,
+      ),
     );
   }
 
@@ -849,7 +787,7 @@ class _LeadProfilePageState extends State<LeadProfilePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: FtTheme.slate50,
+      backgroundColor: FtTheme.page,
       appBar: AppBar(
         title: const Text('Lead profile'),
         actions: [
@@ -862,74 +800,100 @@ class _LeadProfilePageState extends State<LeadProfilePage> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _addFollowUp,
-        icon: const Icon(Icons.add_comment_rounded),
+        icon: const FtAppIcon(Icons.add_comment_rounded),
         label: const Text('Follow-up'),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
         children: [
-          FtCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          FtHeroCard(
+            eyebrow: 'Lead',
+            title: _lead.companyName,
+            subtitle: _lead.contactName.isEmpty
+                ? 'Contact not set'
+                : _lead.contactName,
+            trailing: CircleAvatar(
+              radius: 24,
+              backgroundColor: Colors.white.withValues(alpha: 0.18),
+              child: Text(
+                _initials(_lead.companyName),
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                ),
+              ),
+            ),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    const _LeadIcon(
-                      icon: Icons.business_center_rounded,
-                      size: 52,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        _lead.companyName,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                _LeadDetailRow(
-                  icon: Icons.person_outline_rounded,
-                  label: 'Contact',
-                  value:
-                      _lead.contactName.isEmpty ? 'Not set' : _lead.contactName,
-                ),
-                _LeadDetailRow(
-                  icon: Icons.email_outlined,
-                  label: 'Email',
-                  value: _lead.email ?? 'Not set',
-                ),
-                _LeadDetailRow(
-                  icon: Icons.phone_outlined,
-                  label: 'Phone',
-                  value: _lead.phone ?? 'Not set',
-                ),
-                _LeadDetailRow(
-                  icon: Icons.source_outlined,
-                  label: 'Source',
-                  value: _lead.source.isEmpty ? 'Not set' : _lead.source,
-                ),
-                _LeadDetailRow(
-                  icon: Icons.person_pin_circle_outlined,
-                  label: 'Assigned to',
-                  value: _employeeName(_lead.assignedTo),
-                ),
-                if (_lead.nextFollowUpAt != null)
-                  _LeadDetailRow(
-                    icon: Icons.event_available_outlined,
-                    label: 'Next follow-up',
-                    value: _formatDate(_lead.nextFollowUpAt!),
+                _LeadStatusChip(status: _lead.status),
+                const SizedBox(width: 8),
+                if (_lead.source.isNotEmpty)
+                  FtBadge(
+                    label: _lead.source,
+                    tone: FtBadgeTone.neutral,
+                    icon: Icons.source_outlined,
+                    dense: true,
                   ),
-                if (_lead.notes.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _lead.notes,
-                    style: const TextStyle(height: 1.4),
-                  ),
-                ],
-                const SizedBox(height: 16),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          FtInfoTile(
+            icon: Icons.person_outline_rounded,
+            title: _lead.contactName.isEmpty ? 'Not set' : _lead.contactName,
+            subtitle: 'Contact',
+          ),
+          const SizedBox(height: 8),
+          FtInfoTile(
+            icon: Icons.mail_outline_rounded,
+            title: _lead.email ?? 'Not set',
+            subtitle: 'Email',
+          ),
+          const SizedBox(height: 8),
+          FtInfoTile(
+            icon: Icons.phone_outlined,
+            title: _lead.phone ?? 'Not set',
+            subtitle: 'Phone',
+          ),
+          const SizedBox(height: 8),
+          FtInfoTile(
+            icon: Icons.source_outlined,
+            title: _lead.source.isEmpty ? 'Not set' : _lead.source,
+            subtitle: 'Source',
+          ),
+          const SizedBox(height: 8),
+          FtInfoTile(
+            icon: Icons.person_pin_circle_outlined,
+            title: _employeeName(_lead.assignedTo),
+            subtitle: 'Assigned to',
+          ),
+          if (_lead.nextFollowUpAt != null) ...[
+            const SizedBox(height: 8),
+            FtInfoTile(
+              icon: Icons.event_available_outlined,
+              title: _formatDate(_lead.nextFollowUpAt!),
+              subtitle: 'Next follow-up',
+            ),
+          ],
+          if (_lead.notes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            FtSectionCard(
+              title: 'Notes',
+              icon: Icons.notes_rounded,
+              child: Text(
+                _lead.notes,
+                style: const TextStyle(height: 1.45),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          FtSectionCard(
+            title: 'Manage lead',
+            icon: Icons.tune_rounded,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 DropdownButtonFormField<String>(
                   initialValue: _lead.status,
                   decoration: const InputDecoration(
@@ -987,15 +951,16 @@ class _LeadProfilePageState extends State<LeadProfilePage> {
               IconButton(
                 tooltip: 'Refresh follow-ups',
                 onPressed: _loadFollowUps,
-                icon: const Icon(Icons.refresh_rounded),
+                icon: const FtAppIcon(Icons.refresh_rounded),
               ),
             ],
           ),
           if (_loading) const LinearProgressIndicator(),
           if (_error != null) _ErrorCard(message: _error!),
           if (!_loading && _error == null && _followUps.isEmpty)
-            const FtCard(
-              child: Text('No follow-ups recorded yet.'),
+            const FtEmptyState(
+              icon: Icons.history_rounded,
+              title: 'No follow-ups recorded yet.',
             ),
           ..._followUps.map(
             (item) => Padding(
@@ -1004,9 +969,11 @@ class _LeadProfilePageState extends State<LeadProfilePage> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.history_rounded,
-                      color: FtTheme.emeraldDark,
+                    const FtIconSurface(
+                      icon: Icons.history_rounded,
+                      size: 38,
+                      iconSize: 19,
+                      radius: 12,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -1022,8 +989,10 @@ class _LeadProfilePageState extends State<LeadProfilePage> {
                           const SizedBox(height: 5),
                           Text(
                             _formatDate(item.createdAt),
-                            style: const TextStyle(
-                              color: FtTheme.slate700,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                               fontSize: 12,
                             ),
                           ),
@@ -1112,160 +1081,270 @@ class _LeadEditorPageState extends State<LeadEditorPage> {
     );
   }
 
+  Widget _statusField() => DropdownButtonFormField<String>(
+        initialValue: _status,
+        decoration: const InputDecoration(
+          prefixIcon: FtAppIcon(Icons.flag_outlined),
+        ),
+        items: _leadStatuses
+            .map((status) => DropdownMenuItem(
+                  value: status,
+                  child: Text(_title(status)),
+                ))
+            .toList(),
+        onChanged: (value) {
+          if (value != null) setState(() => _status = value);
+        },
+      );
+
+  Widget _fieldLabel(String label) => Padding(
+        padding: const EdgeInsets.only(left: 2, bottom: 6),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.1,
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    return PremiumFormTheme(
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Create lead'),
-          actions: [
-            if (widget.onOpenProfile != null)
-              FtProfileMenuButton(
-                displayName: FtSupabase.user?.email ?? 'Employee',
-                onOpenProfile: widget.onOpenProfile!,
-              ),
-          ],
+    return Scaffold(
+      backgroundColor: FtTheme.page,
+      appBar: AppBar(
+        toolbarHeight: 62,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: FtTheme.navy,
+        scrolledUnderElevation: 0,
+        title: Text(
+          'Create Lead',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
+            fontSize: 19,
+            fontWeight: FontWeight.w800,
+          ),
         ),
-        body: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-            children: [
-              const PremiumFormHeader(
-                title: 'Create a lead',
-                subtitle: 'Capture a new opportunity and its contact details.',
+        actions: [
+          if (widget.onOpenProfile != null)
+            FtProfileMenuButton(
+              displayName: FtSupabase.user?.email ?? 'Employee',
+              onOpenProfile: widget.onOpenProfile!,
+            ),
+        ],
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          children: [
+            const FtHeroCard(
+              eyebrow: 'New lead',
+              title: 'Add a New Lead',
+              subtitle: 'Capture a business opportunity and track it in CRM.',
+              trailing: FtIconSurface(
                 icon: Icons.person_add_alt_1_rounded,
-                badge: 'CRM',
+                size: 48,
+                iconSize: 24,
+                color: Colors.white,
+                background: Color(0x33FFFFFF),
               ),
-              const SizedBox(height: 16),
-              PremiumSectionCard(
-                title: 'Client information',
-                subtitle: 'Add the company and primary contact.',
-                icon: Icons.business_center_outlined,
-                child: Column(
-                  children: [
-                    TextFormField(
-                      controller: _company,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(
-                        labelText: 'Company / Client *',
-                        prefixIcon: Icon(Icons.business_outlined),
-                      ),
-                      validator: (value) =>
-                          (value == null || value.trim().isEmpty)
-                              ? 'Enter a company or client name'
-                              : null,
+            ),
+            const SizedBox(height: 14),
+            FtSectionCard(
+              title: 'Client Information',
+              icon: Icons.business_center_outlined,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _fieldLabel('Company / Client Name *'),
+                  TextFormField(
+                    controller: _company,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      hintText: 'Enter company or client name',
+                      prefixIcon: FtAppIcon(Icons.business_outlined),
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _contact,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(
-                        labelText: 'Contact name',
-                        prefixIcon: Icon(Icons.person_outline_rounded),
-                      ),
+                    validator: (value) =>
+                        (value == null || value.trim().isEmpty)
+                            ? 'Enter a company or client name'
+                            : null,
+                  ),
+                  const SizedBox(height: 14),
+                  _fieldLabel('Contact Person'),
+                  TextFormField(
+                    controller: _contact,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      hintText: 'Enter contact name',
+                      prefixIcon: FtAppIcon(Icons.person_outline_rounded),
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        prefixIcon: Icon(Icons.mail_outline_rounded),
-                      ),
-                      validator: (value) {
-                        final email = value?.trim() ?? '';
-                        if (email.isNotEmpty &&
-                            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                                .hasMatch(email)) {
-                          return 'Enter a valid email address';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _phone,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Phone',
-                        prefixIcon: Icon(Icons.phone_outlined),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              PremiumSectionCard(
-                title: 'Lead details',
-                subtitle: 'Track the source, status, and next steps.',
-                icon: Icons.track_changes_rounded,
-                child: Column(
-                  children: [
-                    TextFormField(
-                      controller: _source,
-                      decoration: const InputDecoration(
-                        labelText: 'Lead source',
-                        prefixIcon: Icon(Icons.campaign_outlined),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: _status,
-                      decoration: const InputDecoration(
-                        labelText: 'Status',
-                        prefixIcon: Icon(Icons.flag_outlined),
-                      ),
-                      items: _leadStatuses
-                          .map((status) => DropdownMenuItem(
-                                value: status,
-                                child: Text(_title(status)),
-                              ))
-                          .toList(),
-                      onChanged: (value) {
-                        if (value != null) setState(() => _status = value);
-                      },
-                    ),
-                    if (widget.canAssign) ...[
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: _assignedTo,
-                        decoration: const InputDecoration(
-                          labelText: 'Assign to',
-                          prefixIcon: Icon(Icons.assignment_ind_outlined),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const FtFieldLabel(text: 'Phone'),
+                            TextFormField(
+                              controller: _phone,
+                              keyboardType: TextInputType.phone,
+                              decoration: const InputDecoration(
+                                hintText: 'Enter phone number',
+                                hintStyle: TextStyle(fontSize: 12),
+                                prefixIcon: FtAppIcon(Icons.phone_outlined),
+                              ),
+                            ),
+                          ],
                         ),
-                        items: widget.employees
-                            .map((employee) => DropdownMenuItem(
-                                  value: employee.id,
-                                  child: Text(employee.label),
-                                ))
-                            .toList(),
-                        onChanged: (value) =>
-                            setState(() => _assignedTo = value),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const FtFieldLabel(text: 'Email'),
+                            TextFormField(
+                              controller: _email,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                hintText: 'Enter email address',
+                                hintStyle: TextStyle(fontSize: 12),
+                                prefixIcon:
+                                    FtAppIcon(Icons.mail_outline_rounded),
+                              ),
+                              validator: (value) {
+                                final email = value?.trim() ?? '';
+                                if (email.isNotEmpty &&
+                                    !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                        .hasMatch(email)) {
+                                  return 'Enter a valid email address';
+                                }
+                                return null;
+                              },
+                            ),
+                          ],
+                        ),
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _notes,
-                      minLines: 3,
-                      maxLines: 5,
-                      decoration: const InputDecoration(
-                        labelText: 'Notes',
-                        alignLabelWithHint: true,
-                        prefixIcon: Icon(Icons.notes_rounded),
-                      ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            FtSectionCard(
+              title: 'Lead Details',
+              icon: Icons.track_changes_rounded,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const FtFieldLabel(text: 'Lead Source'),
+                  TextFormField(
+                    controller: _source,
+                    decoration: const InputDecoration(
+                      hintText: 'Enter lead source',
+                      prefixIcon: FtAppIcon(Icons.campaign_outlined),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (widget.canAssign)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const FtFieldLabel(text: 'Status'),
+                              _statusField(),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const FtFieldLabel(text: 'Assign to'),
+                              DropdownButtonFormField<String>(
+                                initialValue: _assignedTo,
+                                decoration: const InputDecoration(
+                                  prefixIcon: FtAppIcon(
+                                    Icons.assignment_ind_outlined,
+                                  ),
+                                ),
+                                items: widget.employees
+                                    .map((employee) => DropdownMenuItem(
+                                          value: employee.id,
+                                          child: Text(employee.label),
+                                        ))
+                                    .toList(),
+                                onChanged: (value) =>
+                                    setState(() => _assignedTo = value),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const FtFieldLabel(text: 'Status'),
+                        _statusField(),
+                      ],
+                    ),
+                  const SizedBox(height: 14),
+                  const FtFieldLabel(text: 'Notes'),
+                  TextFormField(
+                    controller: _notes,
+                    minLines: 3,
+                    maxLines: 5,
+                    decoration: const InputDecoration(
+                      hintText: 'Add brief notes about the lead (optional)',
+                      alignLabelWithHint: true,
+                      prefixIcon: FtAppIcon(Icons.notes_rounded),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x1517233A),
+                blurRadius: 12,
+                offset: Offset(0, -4),
               ),
             ],
           ),
-        ),
-        bottomNavigationBar: PremiumStickyAction(
-          label: 'Save lead',
-          icon: Icons.save_rounded,
-          onPressed: _saving ? null : _save,
-          isLoading: _saving,
+          child: FilledButton.icon(
+            onPressed: _saving ? null : _save,
+            icon: _saving
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const FtAppIcon(Icons.save_rounded),
+            label: Text(_saving ? 'Saving…' : 'Save Lead'),
+          ),
         ),
       ),
     );
@@ -1328,31 +1407,27 @@ class _LeadFollowUpPageState extends State<LeadFollowUpPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: FtTheme.slate50,
-      appBar: AppBar(title: const Text('Add follow-up')),
+      backgroundColor: FtTheme.page,
+      appBar: AppBar(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: FtTheme.navy,
+        scrolledUnderElevation: 0,
+        title: const Text('Add follow-up'),
+      ),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            FtCard(
+            FtSectionCard(
+              title: 'Follow-up details',
+              icon: Icons.history_rounded,
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Follow-up details',
-                      style: TextStyle(
-                        color: FtTheme.slate900,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
+                  const FtFieldLabel(text: 'Activity'),
                   DropdownButtonFormField<String>(
                     initialValue: _activityType,
-                    decoration: const InputDecoration(labelText: 'Activity'),
                     items: const [
                       DropdownMenuItem(value: 'call', child: Text('Call')),
                       DropdownMenuItem(value: 'email', child: Text('Email')),
@@ -1366,12 +1441,14 @@ class _LeadFollowUpPageState extends State<LeadFollowUpPage> {
                       }
                     },
                   ),
+                  const SizedBox(height: 14),
+                  const FtFieldLabel(text: 'Outcome / notes', required: true),
                   TextFormField(
                     controller: _notes,
                     minLines: 3,
                     maxLines: 6,
                     decoration: const InputDecoration(
-                      labelText: 'Outcome / notes *',
+                      hintText: 'Describe the outcome of this follow-up',
                       alignLabelWithHint: true,
                     ),
                     validator: (value) =>
@@ -1379,25 +1456,27 @@ class _LeadFollowUpPageState extends State<LeadFollowUpPage> {
                             ? 'Add follow-up notes'
                             : null,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   OutlinedButton.icon(
                     onPressed: _pickDate,
-                    icon: const Icon(Icons.event_available_rounded),
+                    icon: const FtAppIcon(Icons.event_available_rounded),
                     label: Text(
                       _nextFollowUp == null
                           ? 'Schedule next follow-up'
                           : 'Next: ${_formatDate(_nextFollowUp!.toIso8601String())}',
                     ),
                   ),
-                  if (_nextFollowUp != null)
+                  if (_nextFollowUp != null) ...[
+                    const SizedBox(height: 4),
                     TextButton(
                       onPressed: () => setState(() => _nextFollowUp = null),
                       child: const Text('Clear reminder'),
                     ),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: _saving ? null : _save,
               icon: _saving
@@ -1405,7 +1484,7 @@ class _LeadFollowUpPageState extends State<LeadFollowUpPage> {
                       dimension: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.save_rounded),
+                  : const FtAppIcon(Icons.save_rounded),
               label: Text(_saving ? 'Saving…' : 'Save follow-up'),
             ),
           ],
@@ -1429,7 +1508,7 @@ class _LeadIcon extends StatelessWidget {
           color: FtTheme.emeraldSoft,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Icon(icon, color: FtTheme.emeraldDark),
+        child: FtAppIcon(icon, color: FtTheme.emeraldDark),
       );
 }
 
@@ -1437,68 +1516,36 @@ class _LeadStatusFilterCard extends StatelessWidget {
   const _LeadStatusFilterCard({
     required this.label,
     required this.count,
-    required this.icon,
-    required this.color,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
   final int count;
-  final IconData icon;
-  final Color color;
   final bool selected;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final foreground = selected ? Colors.white : color;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          width: 82,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? color : color.withValues(alpha: 0.09),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? color : color.withValues(alpha: 0.13),
-            ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Icon(icon, size: 19, color: foreground),
-              Text(
-                '$count',
-                style: TextStyle(
-                  color: selected ? Colors.white : FtTheme.slate900,
-                  fontSize: 20,
-                  height: 1,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: selected ? Colors.white : FtTheme.slate700,
-                  fontSize: 10,
-                  height: 1.1,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => ChoiceChip(
+        selected: selected,
+        onSelected: (_) => onTap(),
+        label: Text('$label ($count)'),
+        labelStyle: TextStyle(
+          color: selected ? Colors.white : const Color(0xFF101A35),
+          fontWeight: FontWeight.w800,
+          fontSize: 12,
         ),
-      ),
-    );
-  }
+        selectedColor: FtTheme.emerald,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        side: BorderSide(
+          color: selected ? FtTheme.emerald : const Color(0xFFE1E8F2),
+        ),
+        shape: const StadiumBorder(),
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
+        elevation: selected ? 2 : 0,
+        shadowColor: const Color(0x332563EB),
+      );
 }
 
 class _LeadMobileCard extends StatelessWidget {
@@ -1510,6 +1557,7 @@ class _LeadMobileCard extends StatelessWidget {
     required this.onFollowUp,
     required this.onCall,
     required this.onWhatsApp,
+    required this.onEmail,
   });
 
   final LeadItem lead;
@@ -1519,44 +1567,49 @@ class _LeadMobileCard extends StatelessWidget {
   final VoidCallback? onFollowUp;
   final VoidCallback onCall;
   final VoidCallback onWhatsApp;
+  final VoidCallback onEmail;
 
   @override
   Widget build(BuildContext context) {
-    final accent = _leadAccentColor(lead.status);
-    final details = <String>[
-      if (lead.contactName.trim().isNotEmpty) lead.contactName.trim(),
-      if (location != 'Not recorded') location,
-      if (lead.source.trim().isNotEmpty) lead.source.trim(),
-    ];
+    final contact = lead.contactName.trim();
+    final hasLocation = location != 'Not recorded';
     final phoneAvailable =
         allowContact && lead.phone?.trim().isNotEmpty == true;
     final dateValue = lead.nextFollowUpAt ?? lead.updatedAt;
     final dateLabel =
         lead.nextFollowUpAt == null ? 'Updated' : 'Next follow-up';
+    final emailAvailable =
+        allowContact && lead.email?.trim().isNotEmpty == true;
 
     return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
+      color: Theme.of(context).colorScheme.surface,
+      elevation: 2,
+      shadowColor: const Color(0x142B4C7E),
+      borderRadius: BorderRadius.circular(22),
       child: InkWell(
         onTap: onOpen,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(22),
         child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: FtTheme.border),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0xFFE7EDF6)),
           ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 52,
+                height: 56,
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(13),
+                  color: const Color(0xFFEAF2FF),
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                child: Icon(Icons.business_rounded, color: accent, size: 21),
+                child: const FtAppIcon(
+                  Icons.business_rounded,
+                  color: const Color(0xFF007BFF),
+                  size: 29,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -1571,13 +1624,14 @@ class _LeadMobileCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: FtTheme.slate900,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF111A31),
+                              fontSize: 17,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -0.3,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 5),
                         _LeadStatusChip(status: lead.status),
                         SizedBox(
                           width: 30,
@@ -1600,43 +1654,96 @@ class _LeadMobileCard extends StatelessWidget {
                                   child: Text('Add follow-up'),
                                 ),
                             ],
-                            icon: const Icon(
-                              Icons.more_horiz_rounded,
-                              size: 20,
+                            icon: FtAppIcon(
+                              Icons.more_vert_rounded,
+                              color: Theme.of(context).colorScheme.onSurface,
+                              size: 21,
                             ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      details.isEmpty
-                          ? 'Contact and source not recorded'
-                          : details.join('  |  '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: FtTheme.slate700,
-                        fontSize: 11,
-                      ),
+                    Wrap(
+                      spacing: 9,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _LeadInlineInfo(
+                          icon: Icons.person_outline_rounded,
+                          text: contact.isEmpty
+                              ? 'Contact not recorded'
+                              : contact,
+                        ),
+                        if (hasLocation)
+                          _LeadInlineInfo(
+                            icon: Icons.location_on_outlined,
+                            text: location,
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 8),
+                    if (lead.source.trim().isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          FtAppIcon(
+                            Icons.work_outline_rounded,
+                            color: Theme.of(context).colorScheme.onSurface,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Source:',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE8F1FF),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                lead.source.trim(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: FtTheme.emeraldDark,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 6),
                     Row(
                       children: [
-                        const Icon(
-                          Icons.event_outlined,
-                          size: 15,
-                          color: FtTheme.slate700,
+                        FtAppIcon(
+                          Icons.calendar_today_outlined,
+                          size: 14,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 5),
                         Expanded(
                           child: Text(
                             '$dateLabel: ${_formatDate(dateValue)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: FtTheme.slate700,
-                              fontSize: 10,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                              fontSize: 10.5,
                             ),
                           ),
                         ),
@@ -1644,7 +1751,7 @@ class _LeadMobileCard extends StatelessWidget {
                         _LeadContactButton(
                           label: 'Call',
                           icon: Icons.call_rounded,
-                          color: const Color(0xFF16A34A),
+                          color: const Color(0xFF007BFF),
                           enabled: phoneAvailable,
                           onPressed: onCall,
                         ),
@@ -1652,9 +1759,18 @@ class _LeadMobileCard extends StatelessWidget {
                         _LeadContactButton(
                           label: 'WhatsApp',
                           icon: Icons.chat_rounded,
-                          color: const Color(0xFF128C7E),
+                          color: const Color(0xFF16A34A),
                           enabled: phoneAvailable,
                           onPressed: onWhatsApp,
+                        ),
+                        const SizedBox(width: 4),
+                        _LeadContactButton(
+                          label: 'Email',
+                          icon: Icons.mail_outline_rounded,
+                          color: const Color(0xFF007BFF),
+                          enabled: emailAvailable,
+                          disabledHint: 'no email address',
+                          onPressed: onEmail,
                         ),
                       ],
                     ),
@@ -1676,6 +1792,7 @@ class _LeadContactButton extends StatelessWidget {
     required this.color,
     required this.enabled,
     required this.onPressed,
+    this.disabledHint = 'no phone number',
   });
 
   final String label;
@@ -1683,20 +1800,155 @@ class _LeadContactButton extends StatelessWidget {
   final Color color;
   final bool enabled;
   final VoidCallback onPressed;
+  final String disabledHint;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: enabled ? label : '$label unavailable: no phone number',
-        onPressed: enabled ? onPressed : null,
-        constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-        padding: EdgeInsets.zero,
-        visualDensity: VisualDensity.compact,
-        style: IconButton.styleFrom(
-          backgroundColor: color.withValues(alpha: enabled ? 0.1 : 0.05),
-          foregroundColor: enabled ? color : FtTheme.slate700,
+  Widget build(BuildContext context) => SizedBox(
+        width: 34,
+        height: 34,
+        child: IconButton(
+          tooltip: enabled ? label : '$label unavailable: $disabledHint',
+          onPressed: enabled ? onPressed : null,
+          padding: EdgeInsets.zero,
+          style: IconButton.styleFrom(
+            foregroundColor: color,
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            side:
+                BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+            ),
+          ),
+          icon: FtAppIcon(icon, size: 19),
         ),
-        icon: Icon(icon, size: 17),
       );
+}
+
+class _LeadInlineInfo extends StatelessWidget {
+  const _LeadInlineInfo({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FtAppIcon(icon, size: 16, color: FtTheme.navy),
+          const SizedBox(width: 4),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.52,
+            ),
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xFF263652),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      );
+}
+
+class _LeadToolbarButton extends StatelessWidget {
+  const _LeadToolbarButton({
+    required this.tooltip,
+    required this.icon,
+    this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE0E8F4)),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x102B4C7E),
+                    blurRadius: 12,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: FtAppIcon(icon,
+                  color: Theme.of(context).colorScheme.onSurface, size: 24),
+            ),
+          ),
+        ),
+      );
+}
+
+class _LeadNotificationIcon extends StatelessWidget {
+  const _LeadNotificationIcon();
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const FtAppIcon(Icons.notifications_none_rounded),
+          Positioned(
+            right: -1,
+            top: 0,
+            child: Container(
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(
+                color: Color(0xFFE11D48),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ],
+      );
+}
+
+class _LeadsHeaderWaveClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    final path = Path()
+      ..lineTo(0, size.height * 0.76)
+      ..cubicTo(
+        size.width * 0.22,
+        size.height * 0.76,
+        size.width * 0.31,
+        size.height * 0.96,
+        size.width * 0.51,
+        size.height * 0.88,
+      )
+      ..cubicTo(
+        size.width * 0.70,
+        size.height * 0.81,
+        size.width * 0.83,
+        size.height * 0.61,
+        size.width,
+        size.height * 0.70,
+      )
+      ..lineTo(size.width, 0)
+      ..close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant _LeadsHeaderWaveClipper oldClipper) => false;
 }
 
 Color _leadAccentColor(String status) => switch (status.toLowerCase()) {
@@ -1749,7 +2001,7 @@ class _LeadDetailRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 19, color: FtTheme.slate700),
+            FtAppIcon(icon, size: 19, color: FtTheme.slate700),
             const SizedBox(width: 10),
             SizedBox(
               width: MediaQuery.sizeOf(context).width < 380 ? 88 : 108,
@@ -1774,7 +2026,8 @@ class _ErrorCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.error_outline_rounded, color: Color(0xFFB91C1C)),
+            const FtAppIcon(Icons.error_outline_rounded,
+                color: Color(0xFFB91C1C)),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -1788,13 +2041,9 @@ class _ErrorCard extends StatelessWidget {
 }
 
 class _EmptyLeadsState extends StatelessWidget {
-  const _EmptyLeadsState({
-    required this.hasSearch,
-    required this.onCreate,
-  });
+  const _EmptyLeadsState({required this.hasSearch});
 
   final bool hasSearch;
-  final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -1818,14 +2067,6 @@ class _EmptyLeadsState extends StatelessWidget {
                     : 'Create a lead to start tracking customer conversations.',
                 textAlign: TextAlign.center,
               ),
-              if (!hasSearch) ...[
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: onCreate,
-                  icon: const Icon(Icons.person_add_alt_1_rounded),
-                  label: const Text('Create first lead'),
-                ),
-              ],
             ],
           ),
         ),
@@ -2019,7 +2260,7 @@ class _LeadTableRow extends StatelessWidget {
                           child: Text('Add follow-up'),
                         ),
                     ],
-                    icon: const Icon(Icons.more_vert_rounded, size: 20),
+                    icon: const FtAppIcon(Icons.more_vert_rounded, size: 20),
                   ),
                 ),
               ],
@@ -2054,6 +2295,26 @@ class _LeadTableCell extends StatelessWidget {
           ),
         ),
       );
+}
+
+IconData _statusFilterIcon(String status) => switch (status) {
+      'all' => Icons.list_alt_rounded,
+      'new' => Icons.fiber_new_rounded,
+      'in_progress' => Icons.schedule_rounded,
+      'converted' => Icons.check_circle_outline_rounded,
+      _ => Icons.circle_outlined,
+    };
+
+String _initials(String value) {
+  final parts = value
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+  return '${parts.first.substring(0, 1)}${parts.last.substring(0, 1)}'
+      .toUpperCase();
 }
 
 String _leadStatusLabel(String status) => switch (status.toLowerCase()) {

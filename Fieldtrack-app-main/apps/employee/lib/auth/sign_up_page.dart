@@ -113,7 +113,7 @@ class _EmployeeSignUpPageState extends State<EmployeeSignUpPage> {
         leading: IconButton(
           tooltip: 'Back to sign in',
           onPressed: _busy ? null : widget.onBack,
-          icon: const Icon(Icons.arrow_back),
+          icon: const FtAppIcon(Icons.arrow_back),
         ),
         title: const Text('Create employee account'),
       ),
@@ -143,11 +143,13 @@ class _EmployeeSignUpPageState extends State<EmployeeSignUpPage> {
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(height: 6),
-                          const Text(
-                            'Your account, attendance, and face registration '
+                          Text(
+                            'Your Fildo account, attendance, and face registration '
                             'are linked to this email and employee ID.',
                             style: TextStyle(
-                              color: FtTheme.slate700,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                               height: 1.4,
                             ),
                           ),
@@ -159,7 +161,8 @@ class _EmployeeSignUpPageState extends State<EmployeeSignUpPage> {
                             autofillHints: const [AutofillHints.name],
                             decoration: const InputDecoration(
                               labelText: 'Full name',
-                              prefixIcon: Icon(Icons.person_outline_rounded),
+                              prefixIcon:
+                                  FtAppIcon(Icons.person_outline_rounded),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -170,7 +173,7 @@ class _EmployeeSignUpPageState extends State<EmployeeSignUpPage> {
                             decoration: const InputDecoration(
                               labelText: 'Employee ID',
                               hintText: 'For example, FT-100',
-                              prefixIcon: Icon(Icons.badge_outlined),
+                              prefixIcon: FtAppIcon(Icons.badge_outlined),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -181,7 +184,7 @@ class _EmployeeSignUpPageState extends State<EmployeeSignUpPage> {
                             autofillHints: const [AutofillHints.newUsername],
                             decoration: const InputDecoration(
                               labelText: 'Email',
-                              prefixIcon: Icon(Icons.email_outlined),
+                              prefixIcon: FtAppIcon(Icons.email_outlined),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -192,7 +195,7 @@ class _EmployeeSignUpPageState extends State<EmployeeSignUpPage> {
                             autofillHints: const [AutofillHints.newPassword],
                             decoration: const InputDecoration(
                               labelText: 'Password (at least 8 characters)',
-                              prefixIcon: Icon(Icons.lock_outline_rounded),
+                              prefixIcon: FtAppIcon(Icons.lock_outline_rounded),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -202,7 +205,7 @@ class _EmployeeSignUpPageState extends State<EmployeeSignUpPage> {
                             obscureText: true,
                             decoration: const InputDecoration(
                               labelText: 'Confirm password',
-                              prefixIcon: Icon(Icons.lock_reset_rounded),
+                              prefixIcon: FtAppIcon(Icons.lock_reset_rounded),
                             ),
                             onSubmitted: (_) => _busy ? null : _signUp(),
                           ),

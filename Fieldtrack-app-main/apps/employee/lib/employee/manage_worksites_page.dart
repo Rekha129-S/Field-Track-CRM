@@ -276,7 +276,7 @@ class _ManageWorkSitesPageState extends State<ManageWorkSitesPage> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Icon(Icons.my_location),
+                              : const FtAppIcon(Icons.my_location),
                           label: const Text('Use current GPS location'),
                         ),
                         FilledButton(
@@ -408,7 +408,7 @@ class _ManageWorkSitesPageState extends State<ManageWorkSitesPage> {
                           trailing: IconButton(
                             tooltip: 'Edit worksite',
                             onPressed: () => _editSite(site),
-                            icon: const Icon(Icons.edit_outlined),
+                            icon: const FtAppIcon(Icons.edit_outlined),
                           ),
                         ),
                       ),

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import math
 import sys
 from io import BytesIO
 from pathlib import Path
@@ -26,6 +27,10 @@ from main import (  # noqa: E402
 
 
 POSES = ["front", "left", "right", "up"]
+
+
+def _embedding(angle: float) -> list[float]:
+    return [math.cos(angle), math.sin(angle)] + [0.0] * 126
 
 
 def _jpeg_base64() -> str:
@@ -170,6 +175,64 @@ async def test_enrollment_accepts_four_ordered_angles_without_blink_evidence():
     assert response.ok is True
     assert response.sample_count == 4
     assert len(store.embeddings) == 4
+
+
+@pytest.mark.asyncio
+async def test_enrollment_recovers_one_noisy_pose_from_three_matching_samples():
+    image = _jpeg_base64()
+    store = _Store()
+    body = EnrollRequest(
+        descriptors=[
+            _embedding(0.0),
+            _embedding(0.1),
+            _embedding(-0.1),
+            _embedding(math.pi / 2),
+        ],
+        capture_image_base64=image,
+        capture_poses=POSES,
+        consent=True,
+    )
+
+    response = await face_enroll(
+        body,
+        _request(),
+        AuthUser(user_id="employee-1", email=None, role=None, raw={}),
+        Settings(),
+        store,
+    )
+
+    assert response.ok is True
+    assert response.sample_count == 4
+    assert store.embeddings[0] == body.descriptors[0]
+    assert store.embeddings[3] != body.descriptors[3]
+
+
+@pytest.mark.asyncio
+async def test_enrollment_rejects_samples_without_a_front_face_consensus():
+    image = _jpeg_base64()
+    store = _Store()
+    body = EnrollRequest(
+        descriptors=[
+            _embedding(math.pi / 2),
+            _embedding(0.0),
+            _embedding(0.1),
+            _embedding(-0.1),
+        ],
+        capture_image_base64=image,
+        capture_poses=POSES,
+        consent=True,
+    )
+
+    with pytest.raises(HTTPException, match="confirmed as one face"):
+        await face_enroll(
+            body,
+            _request(),
+            AuthUser(user_id="employee-1", email=None, role=None, raw={}),
+            Settings(),
+            store,
+        )
+
+    assert store.embeddings is None
 
 
 @pytest.mark.asyncio

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 import 'dart:typed_data';
 
 import 'package:file_saver/file_saver.dart';
@@ -15,6 +16,7 @@ import 'active_visit_page.dart';
 import 'create_flows.dart';
 import 'create_task_page.dart';
 import '../home/app_shell.dart';
+import 'fieldtrack_action_button.dart';
 import 'premium_form_ui.dart';
 import 'visit_route_map.dart';
 
@@ -30,6 +32,10 @@ class _TasksPageState extends State<TasksPage> {
   String? _error;
   bool _loading = true;
   bool _showAllTasks = false;
+  String _statusFilter = 'all';
+  String _priorityFilter = 'all';
+  String _sortOption = 'Due Date';
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -56,192 +62,306 @@ class _TasksPageState extends State<TasksPage> {
 
   @override
   Widget build(BuildContext context) {
-    final openTasks = _items
-        .where((task) => task.status != 'completed')
-        .toList()
-      ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-    final completedTasks = _items
-        .where((task) => task.status == 'completed')
-        .toList()
-      ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-    final today = DateTime.now();
-    final todayDate = DateTime(today.year, today.month, today.day);
-    final upcomingTasks = openTasks.where((task) {
-      final due = DateTime.tryParse(task.dueDate);
-      return due != null &&
-          DateTime(due.year, due.month, due.day).isAfter(todayDate);
+    final filteredTasks = _items.where((task) {
+      final matchesStatus =
+          _statusFilter == 'all' || task.status == _statusFilter;
+      final matchesPriority =
+          _priorityFilter == 'all' || task.priority == _priorityFilter;
+      final matchesSearch =
+          task.title.toLowerCase().contains(_searchQuery.toLowerCase());
+      return matchesStatus && matchesPriority && matchesSearch;
     }).toList();
-    final visibleTasks =
-        _showAllTasks ? openTasks : openTasks.take(3).toList(growable: false);
+    filteredTasks.sort((a, b) {
+      if (_sortOption == 'Priority') {
+        int priorityRank(TaskItem task) =>
+            switch (task.priority.toLowerCase()) {
+              'high' => 0,
+              'medium' => 1,
+              _ => 2,
+            };
+        final byPriority = priorityRank(a).compareTo(priorityRank(b));
+        if (byPriority != 0) return byPriority;
+      }
+      return a.dueDate.compareTo(b.dueDate);
+    });
+    final visibleTasks = _showAllTasks
+        ? filteredTasks
+        : filteredTasks.take(3).toList(growable: false);
+    final statusCounts = <String, int>{
+      'all': _items.length,
+      'pending': _items.where((task) => task.status == 'pending').length,
+      'in_progress':
+          _items.where((task) => task.status == 'in_progress').length,
+      'completed': _items.where((task) => task.status == 'completed').length,
+    };
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F6FF),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1454D1),
-        foregroundColor: Colors.white,
-        title: const Text(
-          'Tasks',
-          style: TextStyle(fontWeight: FontWeight.w800),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Colors.black,
+        iconTheme: const IconThemeData(color: FtTheme.emeraldDark),
+        elevation: 0,
+        surfaceTintColor: Colors.white,
+        toolbarHeight: 76,
+        titleSpacing: 12,
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: () {
+            Navigator.of(context).maybePop();
+          },
+          icon: const FtAppIcon(Icons.arrow_back_rounded, color: Colors.black),
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh tasks',
-            onPressed: _load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+        title: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF2FF),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const FtAppIcon(
+                Icons.task_alt_rounded,
+                color: Color(0xFF1768F2),
+                size: 25,
+              ),
+            ),
+            const SizedBox(width: 11),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _TaskCountCard(
-                          label: 'Total',
-                          value: '${_items.length}',
-                          icon: Icons.assignment_rounded,
-                          color: const Color(0xFF1454D1),
-                          background: const Color(0xFFEAF1FF),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _TaskCountCard(
-                          label: 'High',
-                          value:
-                              '${_items.where((task) => task.priority.toLowerCase() == 'high').length}',
-                          icon: Icons.priority_high_rounded,
-                          color: const Color(0xFFEF5A61),
-                          background: const Color(0xFFFFECEC),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _TaskCountCard(
-                          label: 'Medium',
-                          value:
-                              '${_items.where((task) => task.priority.toLowerCase() == 'medium').length}',
-                          icon: Icons.schedule_rounded,
-                          color: const Color(0xFF2475FF),
-                          background: const Color(0xFFEAF3FF),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _TaskCountCard(
-                          label: 'Low',
-                          value:
-                              '${_items.where((task) => task.priority.toLowerCase() == 'low').length}',
-                          icon: Icons.check_circle_rounded,
-                          color: const Color(0xFF16A765),
-                          background: const Color(0xFFE9F8F0),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    onPressed: _createTask,
-                    icon: const Icon(Icons.add_task),
-                    label: const Text('Add task'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      textStyle: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                      ),
+                  Text(
+                    'Tasks',
+                    style: TextStyle(
+                      color: Color(0xFF10214A),
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
-                  const SizedBox(height: 18),
-                  if (_error != null) _ErrorCard(message: _error!),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'My Tasks',
-                          style: TextStyle(
-                            color: Color(0xFF10214A),
-                            fontSize: 17,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                      if (openTasks.length > 3)
-                        TextButton.icon(
-                          onPressed: () => setState(
-                            () => _showAllTasks = !_showAllTasks,
-                          ),
-                          icon: Icon(
-                            _showAllTasks
-                                ? Icons.keyboard_arrow_up_rounded
-                                : Icons.arrow_forward_rounded,
-                            size: 17,
-                          ),
-                          label: Text(_showAllTasks ? 'Show Less' : 'View All'),
-                        ),
-                    ],
-                  ),
-                  if (openTasks.isEmpty && _error == null)
-                    const _EmptyCard(
-                      icon: Icons.task_alt_outlined,
-                      title: 'No tasks assigned',
-                      message: 'New tasks assigned to you will appear here.',
-                    ),
-                  ...visibleTasks.map(
-                    (task) => _TaskListCard(
-                      task: task,
-                      onStatusChanged: (value) =>
-                          _updateTaskStatus(task, value),
+                  Text(
+                    'Track, manage and complete your tasks',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Color(0xFF64708A),
+                      fontSize: 11,
                     ),
                   ),
-                  if (upcomingTasks.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Upcoming Tasks',
-                      style: TextStyle(
-                        color: Color(0xFF10214A),
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ...upcomingTasks.take(3).map(
-                          (task) => _TaskListCard(
-                            task: task,
-                            onStatusChanged: (value) =>
-                                _updateTaskStatus(task, value),
-                          ),
-                        ),
-                  ],
-                  if (completedTasks.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Completed',
-                      style: TextStyle(
-                        color: Color(0xFF10214A),
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ...completedTasks.map(
-                      (task) => _TaskListCard(
-                        task: task,
-                        onStatusChanged: (value) =>
-                            _updateTaskStatus(task, value),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Search tasks',
+            onPressed: _searchTasks,
+            icon: const FtAppIcon(Icons.search_rounded),
+          ),
+          IconButton(
+            tooltip: 'Refresh tasks',
+            onPressed: _load,
+            icon: const FtAppIcon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          children: [
+            _TasksSummaryCard(
+              total: _items.length,
+              high: _priorityCount(_items, 'high'),
+              medium: _priorityCount(_items, 'medium'),
+              low: _priorityCount(_items, 'low'),
+            ),
+            const SizedBox(height: 14),
+            Center(
+              child: FieldTrackActionButton(
+                label: 'Add Task',
+                onPressed: _createTask,
+              ),
+            ),
+            const SizedBox(height: 18),
+            _TaskStatusFilter(
+              selected: _statusFilter,
+              counts: statusCounts,
+              onChanged: (status) => setState(() {
+                _statusFilter = status;
+                _showAllTasks = false;
+              }),
+            ),
+            if (_loading) ...[
+              const SizedBox(height: 8),
+              const LinearProgressIndicator(
+                color: Color(0xFF1768F2),
+                backgroundColor: Color(0xFFE6ECF7),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              _ErrorCard(message: _error!),
+            ],
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1768F2),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                const SizedBox(width: 9),
+                const Expanded(
+                  child: Text(
+                    'My Tasks',
+                    style: TextStyle(
+                      color: Color(0xFF10214A),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Sort tasks',
+                  onSelected: (value) => setState(() => _sortOption = value),
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'Due Date', child: Text('Due Date')),
+                    PopupMenuItem(value: 'Priority', child: Text('Priority')),
+                  ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Sort by: $_sortOption',
+                        style: TextStyle(
+                          color: Color(0xFF344A77),
+                          fontSize: 11,
+                        ),
+                      ),
+                      const FtAppIcon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 19,
+                        color: Color(0xFF344A77),
+                      ),
+                    ],
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Filter by priority',
+                  onSelected: (value) =>
+                      setState(() => _priorityFilter = value),
+                  icon: FtAppIcon(
+                    Icons.tune_rounded,
+                    color: Color(0xFF344A77),
+                    size: 21,
+                  ),
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'all', child: Text('All priorities')),
+                    PopupMenuItem(value: 'high', child: Text('High')),
+                    PopupMenuItem(value: 'medium', child: Text('Medium')),
+                    PopupMenuItem(value: 'low', child: Text('Low')),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (filteredTasks.isEmpty && !_loading && _error == null)
+              _EmptyCard(
+                icon: Icons.task_alt_rounded,
+                title: _searchQuery.isNotEmpty
+                    ? 'No matching tasks'
+                    : _statusFilter == 'all'
+                        ? 'No tasks assigned'
+                        : 'No ${_statusFilter.replaceAll('_', ' ')} tasks',
+                message: _searchQuery.isNotEmpty
+                    ? 'Try another search.'
+                    : 'New tasks will appear here.',
+              ),
+            ...visibleTasks.map(
+              (task) => _TaskListCard(
+                task: task,
+                onStatusChanged: (value) => _updateTaskStatus(task, value),
+                onViewDetails: () => _showTaskDetails(task),
+              ),
+            ),
+            if (filteredTasks.length > 3) ...[
+              Center(
+                child: TextButton.icon(
+                  onPressed: () =>
+                      setState(() => _showAllTasks = !_showAllTasks),
+                  icon: FtAppIcon(
+                    _showAllTasks
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.arrow_forward_rounded,
+                  ),
+                  label: Text(_showAllTasks ? 'Show Less' : 'View All'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _searchTasks() async {
+    final controller = TextEditingController(text: _searchQuery);
+    final query = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Search tasks'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Enter a task title',
+            prefixIcon: FtAppIcon(Icons.search_rounded),
+          ),
+          onSubmitted: (value) => Navigator.of(context).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('Search'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || query == null) return;
+    setState(() {
+      _searchQuery = query.trim();
+      _showAllTasks = false;
+    });
+  }
+
+  void _showTaskDetails(TaskItem task) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(task.title),
+        content: Text(
+          'Priority: ${_titleCase(task.priority)}\n'
+          'Status: ${_titleCase(task.status.replaceAll('_', ' '))}\n'
+          'Due: ${_shortDate(task.dueDate)}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -265,54 +385,276 @@ class _TasksPageState extends State<TasksPage> {
   }
 }
 
-class _TaskCountCard extends StatelessWidget {
-  const _TaskCountCard({
+int _priorityCount(List<TaskItem> tasks, String priority) =>
+    tasks.where((task) => task.priority.toLowerCase() == priority).length;
+
+class _TasksSummaryCard extends StatelessWidget {
+  const _TasksSummaryCard({
+    required this.total,
+    required this.high,
+    required this.medium,
+    required this.low,
+  });
+
+  final int total;
+  final int high;
+  final int medium;
+  final int low;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFE7EDF7)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 108,
+              height: 108,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox(
+                    width: 102,
+                    height: 102,
+                    child: CircularProgressIndicator(
+                      value: total == 0 ? 0 : .8,
+                      strokeWidth: 9,
+                      backgroundColor: const Color(0xFFDCE8FB),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        Color(0xFF2878F6),
+                      ),
+                      strokeCap: StrokeCap.round,
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$total',
+                        style: const TextStyle(
+                          color: Color(0xFF10214A),
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const Text(
+                        'Total Tasks',
+                        style: TextStyle(
+                          color: Color(0xFF344A77),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(width: 1, height: 86, color: const Color(0xFFE1E7F1)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                children: [
+                  _TaskPrioritySummary(
+                    label: 'High Priority',
+                    count: high,
+                    color: const Color(0xFFF04468),
+                  ),
+                  _TaskPrioritySummary(
+                    label: 'Medium Priority',
+                    count: medium,
+                    color: const Color(0xFF3282F6),
+                  ),
+                  _TaskPrioritySummary(
+                    label: 'Low Priority',
+                    count: low,
+                    color: const Color(0xFF24B875),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _TaskPrioritySummary extends StatelessWidget {
+  const _TaskPrioritySummary({
+    required this.label,
+    required this.count,
+    required this.color,
+  });
+
+  final String label;
+  final int count;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF10214A),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              '$count',
+              style: const TextStyle(
+                color: Color(0xFF10214A),
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _TaskStatusFilter extends StatelessWidget {
+  const _TaskStatusFilter({
+    required this.selected,
+    required this.counts,
+    required this.onChanged,
+  });
+
+  final String selected;
+  final Map<String, int> counts;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0xFFE7EDF7)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0C17365F),
+              blurRadius: 9,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _TaskStatusTab(
+                label: 'All',
+                value: 'all',
+                count: counts['all'] ?? 0,
+                selected: selected == 'all',
+                onTap: onChanged,
+              ),
+              _TaskStatusTab(
+                label: 'Pending',
+                value: 'pending',
+                count: counts['pending'] ?? 0,
+                selected: selected == 'pending',
+                onTap: onChanged,
+              ),
+              _TaskStatusTab(
+                label: 'In Progress',
+                value: 'in_progress',
+                count: counts['in_progress'] ?? 0,
+                selected: selected == 'in_progress',
+                onTap: onChanged,
+              ),
+              _TaskStatusTab(
+                label: 'Completed',
+                value: 'completed',
+                count: counts['completed'] ?? 0,
+                selected: selected == 'completed',
+                onTap: onChanged,
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _TaskStatusTab extends StatelessWidget {
+  const _TaskStatusTab({
     required this.label,
     required this.value,
-    required this.icon,
-    required this.color,
-    required this.background,
+    required this.count,
+    required this.selected,
+    required this.onTap,
   });
 
   final String label;
   final String value;
-  final IconData icon;
-  final Color color;
-  final Color background;
+  final int count;
+  final bool selected;
+  final ValueChanged<String> onTap;
 
   @override
-  Widget build(BuildContext context) => Container(
-        height: 91,
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 5),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: color.withValues(alpha: .1)),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: color, size: 23),
-            const SizedBox(height: 3),
-            Text(
-              value,
-              style: const TextStyle(
-                color: Color(0xFF10214A),
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-              ),
+  Widget build(BuildContext context) => Material(
+        color: selected ? const Color(0xFF1768F2) : Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          onTap: () => onTap(value),
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? Colors.white : const Color(0xFF10214A),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 19),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? Colors.white.withValues(alpha: .25)
+                        : const Color(0xFFEAF1FF),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '$count',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: selected ? Colors.white : const Color(0xFF1768F2),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
+          ),
         ),
       );
 }
@@ -321,114 +663,265 @@ class _TaskListCard extends StatelessWidget {
   const _TaskListCard({
     required this.task,
     required this.onStatusChanged,
+    required this.onViewDetails,
   });
 
   final TaskItem task;
   final ValueChanged<String> onStatusChanged;
+  final VoidCallback onViewDetails;
 
   @override
   Widget build(BuildContext context) {
     final priority = task.priority.toLowerCase();
-    final color = priority == 'high'
-        ? const Color(0xFFEF5A61)
-        : priority == 'medium'
-            ? const Color(0xFF2475FF)
-            : const Color(0xFF16A765);
+    final (accent, soft, icon) = switch (priority) {
+      'high' => (
+          const Color(0xFFF04468),
+          const Color(0xFFFFE9EE),
+          Icons.bolt_rounded,
+        ),
+      'medium' => (
+          const Color(0xFF1768F2),
+          const Color(0xFFEAF1FF),
+          Icons.access_time_rounded,
+        ),
+      _ => (
+          const Color(0xFF24B875),
+          const Color(0xFFE7F8EF),
+          Icons.check_circle_rounded,
+        ),
+    };
+    final isCompleted = task.status == 'completed';
     final due = DateTime.tryParse(task.dueDate);
     final dueText = due == null ? task.dueDate : _shortDate(task.dueDate);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final isOverdue =
+        !isCompleted && due != null && DateUtils.dateOnly(due).isBefore(today);
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE0E9FA)),
-      ),
-      child: IntrinsicHeight(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFE2E9F3)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x10193160),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: 5,
+              width: 46,
+              height: 46,
               decoration: BoxDecoration(
-                color: color,
-                borderRadius: const BorderRadius.horizontal(
-                  left: Radius.circular(16),
-                ),
+                color: soft,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: FtAppIcon(
+                isCompleted ? Icons.check_rounded : Icons.assignment_rounded,
+                color: accent,
+                size: 25,
               ),
             ),
+            const SizedBox(width: 12),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(11, 10, 8, 8),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: .12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        task.status == 'completed'
-                            ? Icons.check_rounded
-                            : Icons.assignment_rounded,
-                        color: color,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            task.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF10214A),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                            ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          task.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: const Color(0xFF10214A),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            decoration:
+                                isCompleted ? TextDecoration.lineThrough : null,
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${_titleCase(task.priority)} · Due $dueText',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: color,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
+                        ),
+                      ),
+                      PopupMenuButton<String>(
+                        tooltip: 'Change task status',
+                        padding: EdgeInsets.zero,
+                        constraints:
+                            const BoxConstraints(minWidth: 42, minHeight: 40),
+                        icon: const FtAppIcon(
+                          Icons.more_vert_rounded,
+                          color: Color(0xFF344A77),
+                        ),
+                        itemBuilder: (context) => const [
+                          PopupMenuItem(
+                            value: 'pending',
+                            child: Text('Pending'),
                           ),
-                          DropdownButton<String>(
-                            value: task.status,
-                            isDense: true,
-                            underline: const SizedBox.shrink(),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'pending',
-                                child: Text('Pending'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'in_progress',
-                                child: Text('In progress'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'completed',
-                                child: Text('Completed'),
-                              ),
-                            ],
-                            onChanged: (value) {
-                              if (value != null) onStatusChanged(value);
-                            },
+                          PopupMenuItem(
+                            value: 'in_progress',
+                            child: Text('In Progress'),
+                          ),
+                          PopupMenuItem(
+                            value: 'completed',
+                            child: Text('Completed'),
                           ),
                         ],
+                        onSelected: onStatusChanged,
                       ),
+                    ],
+                  ),
+                  Container(
+                    margin: const EdgeInsets.only(top: 3, bottom: 7),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: soft,
+                      borderRadius: BorderRadius.circular(18),
                     ),
-                  ],
-                ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FtAppIcon(icon, size: 14, color: accent),
+                        const SizedBox(width: 5),
+                        Text(
+                          '${_titleCase(task.priority)} Priority',
+                          style: TextStyle(
+                            color: accent,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      const FtAppIcon(
+                        Icons.calendar_month_rounded,
+                        size: 17,
+                        color: Color(0xFF344A77),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Due: $dueText',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: isOverdue
+                                ? const Color(0xFFD52F48)
+                                : const Color(0xFF344A77),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (isOverdue)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFE9EE),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              FtAppIcon(
+                                Icons.warning_amber_rounded,
+                                size: 14,
+                                color: Color(0xFFD52F48),
+                              ),
+                              SizedBox(width: 3),
+                              Text(
+                                'Overdue',
+                                style: TextStyle(
+                                  color: Color(0xFFD52F48),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEAF1FF),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: DropdownButton<String>(
+                          value: task.status,
+                          isDense: true,
+                          underline: const SizedBox.shrink(),
+                          borderRadius: BorderRadius.circular(14),
+                          style: const TextStyle(
+                            color: Color(0xFF1768F2),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          icon: const FtAppIcon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 17,
+                            color: Color(0xFF1768F2),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'pending',
+                              child: Text('Pending'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'in_progress',
+                              child: Text('In Progress'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'completed',
+                              child: Text('Completed'),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) onStatusChanged(value);
+                          },
+                        ),
+                      ),
+                      const Spacer(),
+                      OutlinedButton.icon(
+                        onPressed: onViewDetails,
+                        icon: const FtAppIcon(Icons.arrow_forward_rounded,
+                            size: 15),
+                        label: const Text('View Details'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF1768F2),
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          minimumSize: const Size(0, 34),
+                          side: const BorderSide(color: Color(0xFF1768F2)),
+                          shape: const StadiumBorder(),
+                          textStyle: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -450,6 +943,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   String? _error;
   bool _loading = true;
   bool _unreadOnly = false;
+  bool _clearingAll = false;
 
   @override
   void initState() {
@@ -465,11 +959,31 @@ class _NotificationsPageState extends State<NotificationsPage> {
       ok: (list) => setState(() {
         _items = list;
         _loading = false;
+        _error = null;
       }),
       err: (m) => setState(() {
         _error = m;
         _loading = false;
       }),
+    );
+  }
+
+  Future<void> _clearAll() async {
+    if (_clearingAll) return;
+    setState(() => _clearingAll = true);
+    final result = await NotificationsRepository().markAllRead();
+    if (!mounted) return;
+    result.when(
+      ok: (_) {
+        setState(() => _clearingAll = false);
+        _load();
+      },
+      err: (message) {
+        setState(() => _clearingAll = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not clear alerts: $message')),
+        );
+      },
     );
   }
 
@@ -480,124 +994,304 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final visible = _unreadOnly
         ? _items.where((notification) => !notification.isRead).toList()
         : _items;
-    return PremiumFormTheme(
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Alerts')),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : RefreshIndicator(
-                onRefresh: _load,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-                  children: [
-                    PremiumFormHeader(
-                      title: 'Your alerts',
-                      subtitle: unreadCount == 0
-                          ? 'You are all caught up with the latest updates.'
-                          : 'You have $unreadCount unread '
-                              '${unreadCount == 1 ? 'update' : 'updates'}.',
-                      icon: Icons.notifications_active_rounded,
-                      badge:
-                          unreadCount == 0 ? 'ALL CLEAR' : '$unreadCount NEW',
-                    ),
-                    const SizedBox(height: 16),
-                    PremiumSectionCard(
-                      title: 'Notifications',
-                      subtitle: 'Updates and activity from your workspace.',
-                      icon: Icons.notifications_outlined,
-                      child: _AlertFilterTabs(
-                        unreadOnly: _unreadOnly,
-                        allCount: _items.length,
-                        unreadCount: unreadCount,
-                        onChanged: (value) =>
-                            setState(() => _unreadOnly = value),
-                      ),
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      PremiumFormError(message: _error!),
-                    ],
-                    if (visible.isEmpty && _error == null) ...[
-                      const SizedBox(height: 14),
-                      _AlertsEmptyState(allCaughtUp: _unreadOnly),
-                    ],
-                    if (visible.isNotEmpty) const SizedBox(height: 14),
-                    ...visible.map(
-                      (notification) => _AlertNotificationCard(
-                        notification: notification,
-                        onTap: notification.isRead
-                            ? null
-                            : () async {
-                                final result = await NotificationsRepository()
-                                    .markRead(notification.id);
-                                if (!context.mounted) return;
-                                result.when(
-                                  ok: (_) => _load(),
-                                  err: (message) =>
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        'Could not mark as read: $message',
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                      ),
-                    ),
-                  ],
+    return Scaffold(
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      appBar: AppBar(
+        toolbarHeight: 76,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: const Color(0xFF111827),
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          'Alerts',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+          children: [
+            _AlertsSummaryCard(
+              unreadCount: unreadCount,
+              clearing: _clearingAll,
+              onClearAll: _clearAll,
+            ),
+            const SizedBox(height: 24),
+            _NotificationsFilterCard(
+              allCount: _items.length,
+              unreadCount: unreadCount,
+              unreadOnly: _unreadOnly,
+              onFilterChanged: (value) => setState(() => _unreadOnly = value),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 16),
+              _ErrorCard(message: _error!),
+            ],
+            if (_loading && _items.isEmpty) ...[
+              const SizedBox(height: 18),
+              const LinearProgressIndicator(
+                color: Color(0xFF007BFF),
+                backgroundColor: Color(0xFFE6ECF7),
+              ),
+            ] else if (visible.isEmpty && _error == null) ...[
+              const SizedBox(height: 24),
+              _AlertsEmptyState(allCaughtUp: _unreadOnly),
+            ] else if (visible.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              ...visible.map(
+                (notification) => _AlertNotificationCard(
+                  notification: notification,
+                  onTap: notification.isRead
+                      ? null
+                      : () async {
+                          final result = await NotificationsRepository()
+                              .markRead(notification.id);
+                          if (!context.mounted) return;
+                          result.when(
+                            ok: (_) => _load(),
+                            err: (message) =>
+                                ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Could not mark as read: $message',
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                 ),
               ),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
-class _AlertFilterTabs extends StatelessWidget {
-  const _AlertFilterTabs({
-    required this.unreadOnly,
-    required this.allCount,
+class _AlertsSummaryCard extends StatelessWidget {
+  const _AlertsSummaryCard({
     required this.unreadCount,
-    required this.onChanged,
+    required this.clearing,
+    required this.onClearAll,
   });
 
-  final bool unreadOnly;
-  final int allCount;
   final int unreadCount;
-  final ValueChanged<bool> onChanged;
+  final bool clearing;
+  final VoidCallback onClearAll;
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: const Color(0xFFF0F3FA),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
-          children: [
-            _AlertFilterTab(
-              label: 'All',
-              count: allCount,
-              icon: Icons.inbox_rounded,
-              selected: !unreadOnly,
-              onTap: () => onChanged(false),
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0C111827),
+              blurRadius: 12,
+              offset: Offset(0, 4),
             ),
-            _AlertFilterTab(
-              label: 'Unread',
-              count: unreadCount,
-              icon: Icons.mark_email_unread_rounded,
-              selected: unreadOnly,
-              onTap: () => onChanged(true),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF2FF),
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: FtAppIcon(
+                    Icons.notifications_active_rounded,
+                    color: Color(0xFF007BFF),
+                    size: 38,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Your alerts',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        unreadCount == 0
+                            ? 'You are all caught up with the latest updates.'
+                            : 'You have $unreadCount unread '
+                                '${unreadCount == 1 ? 'update' : 'updates'}.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Material(
+                  color: const Color(0xFFEAF2FF),
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    onTap: clearing ? null : onClearAll,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      child: clearing
+                          ? const SizedBox(
+                              width: 17,
+                              height: 17,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Color(0xFF007BFF),
+                              ),
+                            )
+                          : const Text(
+                              'CLEAR ALL',
+                              style: TextStyle(
+                                color: Color(0xFF007BFF),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
       );
 }
 
-class _AlertFilterTab extends StatelessWidget {
-  const _AlertFilterTab({
+class _NotificationsFilterCard extends StatelessWidget {
+  const _NotificationsFilterCard({
+    required this.allCount,
+    required this.unreadCount,
+    required this.unreadOnly,
+    required this.onFilterChanged,
+  });
+
+  final int allCount;
+  final int unreadCount;
+  final bool unreadOnly;
+  final ValueChanged<bool> onFilterChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x10193160),
+              blurRadius: 14,
+              offset: Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFEAF2FF),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const FtAppIcon(
+                    Icons.notifications_active_rounded,
+                    color: Color(0xFF007BFF),
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Notifications',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Updates and activity from your workspace.',
+                        style: TextStyle(
+                          color: Color(0xFF6B7280),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const FtAppIcon(
+                  Icons.chevron_right_rounded,
+                  color: Color(0xFF6B7280),
+                  size: 27,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _AlertFilterButton(
+                    label: 'All',
+                    count: allCount,
+                    icon: Icons.chat_bubble_outline_rounded,
+                    selected: !unreadOnly,
+                    onTap: () => onFilterChanged(false),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _AlertFilterButton(
+                    label: 'Unread',
+                    count: unreadCount,
+                    icon: Icons.mark_email_unread_rounded,
+                    selected: unreadOnly,
+                    onTap: () => onFilterChanged(true),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+}
+
+class _AlertFilterButton extends StatelessWidget {
+  const _AlertFilterButton({
     required this.label,
     required this.count,
     required this.icon,
@@ -612,70 +1306,68 @@ class _AlertFilterTab extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(13),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
-              decoration: BoxDecoration(
-                color: selected ? Colors.white : Colors.transparent,
-                borderRadius: BorderRadius.circular(13),
-                boxShadow: selected
-                    ? const [
-                        BoxShadow(
-                          color: Color(0x1217253D),
-                          blurRadius: 8,
-                          offset: Offset(0, 2),
-                        ),
-                      ]
-                    : null,
+  Widget build(BuildContext context) => Material(
+        color: selected ? const Color(0xFFEAF2FF) : Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 50),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: selected
+                    ? const Color(0xFFB8D7FF)
+                    : const Color(0xFFE5E7EB),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    icon,
-                    size: 17,
-                    color: selected ? premiumFormBlue : premiumFormMuted,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                FtAppIcon(
+                  icon,
+                  size: 18,
+                  color: selected
+                      ? const Color(0xFF007BFF)
+                      : const Color(0xFF6B7280),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: selected
+                        ? const Color(0xFF007BFF)
+                        : const Color(0xFF111827),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: selected ? premiumFormBlue : premiumFormMuted,
-                        fontSize: 13,
-                        fontWeight:
-                            selected ? FontWeight.w800 : FontWeight.w600,
-                      ),
-                    ),
+                ),
+                const SizedBox(width: 4),
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? const Color(0xFF007BFF)
+                        : const Color(0xFFE5E7EB),
+                    shape: BoxShape.circle,
                   ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? const Color(0xFFEAF0FF)
-                          : const Color(0xFFE3E8F0),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
+                  child: Center(
                     child: Text(
                       '$count',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: selected ? premiumFormBlue : premiumFormMuted,
-                        fontSize: 10,
+                        color:
+                            selected ? Colors.white : const Color(0xFF6B7280),
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -694,44 +1386,27 @@ class _AlertNotificationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isUnread = !notification.isRead;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      elevation: isUnread ? 1.5 : 0.5,
-      shadowColor: const Color(0x161454D1),
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(
-          color: isUnread ? const Color(0xFFC9D8F8) : const Color(0xFFE4EAF2),
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: FtCard(
+        accentColor: isUnread ? const Color(0xFF007BFF) : null,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(FtTheme.cardRadius),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  gradient: isUnread
-                      ? const LinearGradient(
-                          colors: [Color(0xFFE7EEFF), Color(0xFFF0ECFF)],
-                        )
-                      : null,
-                  color: isUnread ? null : const Color(0xFFF1F4F8),
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Icon(
-                  isUnread
-                      ? Icons.notifications_active_rounded
-                      : Icons.notifications_none_rounded,
-                  color: isUnread ? premiumFormBlue : premiumFormMuted,
-                  size: 23,
-                ),
+              FtIconSurface(
+                icon: isUnread
+                    ? Icons.notifications_active_rounded
+                    : Icons.notifications_none_rounded,
+                size: 46,
+                iconSize: 23,
+                radius: 15,
+                color: isUnread ? const Color(0xFF007BFF) : FtTheme.slate700,
+                background: isUnread
+                    ? const Color(0xFFEAF2FF)
+                    : const Color(0xFFF3F4F6),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -745,7 +1420,7 @@ class _AlertNotificationCard extends StatelessWidget {
                           child: Text(
                             notification.title,
                             style: TextStyle(
-                              color: premiumFormInk,
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontSize: 14,
                               height: 1.3,
                               fontWeight:
@@ -760,7 +1435,7 @@ class _AlertNotificationCard extends StatelessWidget {
                             height: 8,
                             margin: const EdgeInsets.only(top: 5),
                             decoration: const BoxDecoration(
-                              color: premiumFormBlue,
+                              color: const Color(0xFF007BFF),
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -771,8 +1446,8 @@ class _AlertNotificationCard extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text(
                         notification.body,
-                        style: const TextStyle(
-                          color: premiumFormMuted,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 12,
                           height: 1.4,
                         ),
@@ -781,10 +1456,10 @@ class _AlertNotificationCard extends StatelessWidget {
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        const Icon(
+                        FtAppIcon(
                           Icons.schedule_rounded,
                           size: 14,
-                          color: premiumFormMuted,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: 4),
                         Expanded(
@@ -792,22 +1467,20 @@ class _AlertNotificationCard extends StatelessWidget {
                             notification.createdAt,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: premiumFormMuted,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
                         if (!isUnread)
-                          const Text(
-                            'READ',
-                            style: TextStyle(
-                              color: premiumFormMuted,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.5,
-                            ),
+                          const FtBadge(
+                            label: 'READ',
+                            tone: FtBadgeTone.neutral,
+                            dense: true,
                           ),
                       ],
                     ),
@@ -829,72 +1502,75 @@ class _AlertsEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(22, 24, 22, 26),
+        constraints: const BoxConstraints(minHeight: 218),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0xFFE2E9F3)),
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: const Color(0xFFE8EDF6)),
           boxShadow: const [
             BoxShadow(
-              color: Color(0x0C17365F),
-              blurRadius: 12,
-              offset: Offset(0, 4),
+              color: Color(0x10193160),
+              blurRadius: 14,
+              offset: Offset(0, 5),
             ),
           ],
         ),
         child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             SizedBox(
-              width: 108,
-              height: 108,
+              width: 112,
+              height: 112,
               child: Stack(
-                alignment: Alignment.center,
+                clipBehavior: Clip.none,
                 children: [
-                  Container(
-                    width: 100,
-                    height: 100,
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Color(0xFFEAF0FF), Color(0xFFF2EDFF)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
+                  Center(
+                    child: Container(
+                      width: 108,
+                      height: 108,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFE6EEFF),
+                        shape: BoxShape.circle,
                       ),
-                      shape: BoxShape.circle,
+                      child: const FtAppIcon(
+                        Icons.mail_rounded,
+                        color: Color(0xFF1768F2),
+                        size: 62,
+                      ),
                     ),
                   ),
-                  Icon(
-                    allCaughtUp
-                        ? Icons.notifications_none_rounded
-                        : Icons.mark_email_read_rounded,
-                    size: 46,
-                    color: premiumFormBlue,
-                  ),
                   Positioned(
-                    right: 4,
-                    bottom: 7,
+                    right: -2,
+                    bottom: 1,
                     child: Container(
-                      width: 34,
-                      height: 34,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.surface,
                         shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFE0E7F2)),
-                        boxShadow: const [
+                        boxShadow: [
                           BoxShadow(
-                            color: Color(0x1617253D),
+                            color: Color(0x1A10214A),
                             blurRadius: 8,
                             offset: Offset(0, 2),
                           ),
                         ],
                       ),
-                      child: Icon(
-                        allCaughtUp
-                            ? Icons.check_rounded
-                            : Icons.auto_awesome_rounded,
-                        size: 18,
-                        color: premiumFormPurple,
+                      child: const FtAppIcon(
+                        Icons.check_circle_rounded,
+                        color: Color(0xFF1768F2),
+                        size: 34,
                       ),
+                    ),
+                  ),
+                  const Positioned(
+                    top: 0,
+                    right: -3,
+                    child: FtAppIcon(
+                      Icons.auto_awesome_rounded,
+                      color: Color(0xFF68A0FF),
+                      size: 25,
                     ),
                   ),
                 ],
@@ -905,9 +1581,9 @@ class _AlertsEmptyState extends StatelessWidget {
               allCaughtUp ? 'All caught up' : 'No notifications',
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: premiumFormInk,
-                fontSize: 17,
-                fontWeight: FontWeight.w900,
+                color: Color(0xFF10214A),
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 6),
@@ -917,9 +1593,9 @@ class _AlertsEmptyState extends StatelessWidget {
                   : 'New alerts and updates will appear here.',
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: premiumFormMuted,
+                color: Color(0xFF64708A),
                 fontSize: 13,
-                height: 1.45,
+                height: 1.4,
               ),
             ),
           ],
@@ -928,10 +1604,16 @@ class _AlertsEmptyState extends StatelessWidget {
 }
 
 class ExpensesPage extends StatefulWidget {
-  const ExpensesPage({super.key, this.attendanceId, this.expenseDate});
+  const ExpensesPage({
+    super.key,
+    this.attendanceId,
+    this.expenseDate,
+    this.onOpenProfile,
+  });
 
   final String? attendanceId;
   final String? expenseDate;
+  final VoidCallback? onOpenProfile;
 
   @override
   State<ExpensesPage> createState() => _ExpensesPageState();
@@ -1026,28 +1708,69 @@ class _ExpensesPageState extends State<ExpensesPage> {
             )
             .toList();
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F6FB),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1454D1),
-        foregroundColor: Colors.white,
-        title: const Text(
-          'Expenses',
-          style: TextStyle(fontWeight: FontWeight.w800),
+        toolbarHeight: 80,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Colors.black,
+        surfaceTintColor: Colors.white,
+        titleSpacing: 0,
+        automaticallyImplyLeading: false,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Expenses',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Text(
+              'Track and manage your expenses',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Color(0xFF25334D),
+                fontSize: 12,
+              ),
+            ),
+          ],
         ),
         leading: IconButton(
           tooltip: 'Back',
           onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: FtAppIcon(
+            Icons.arrow_back_rounded,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const NotificationsPage(),
+              ),
+            ),
+            icon: const FtAppIcon(Icons.notifications_none_rounded),
+          ),
+          if (widget.onOpenProfile != null)
+            FtProfileMenuButton(
+              displayName: FtSupabase.user?.email ?? 'Employee',
+              onOpenProfile: widget.onOpenProfile!,
+              avatarBackgroundColor: const Color(0xFFE5F0FF),
+              avatarForegroundColor: const Color(0xFF1768F2),
+            ),
+        ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _add,
-        backgroundColor: const Color(0xFF1454D1),
-        foregroundColor: Colors.white,
-        elevation: 5,
-        shape: const CircleBorder(),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: FieldTrackActionButton(
+        label: 'Add Expense',
         tooltip: 'Add expense',
-        child: const Icon(Icons.add_rounded, size: 38),
+        onPressed: _add,
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -1058,26 +1781,32 @@ class _ExpensesPageState extends State<ExpensesPage> {
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 100),
                 children: [
                   Container(
-                    padding: const EdgeInsets.fromLTRB(18, 15, 16, 16),
+                    padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFDCEEFF), Color(0xFFC9E1FB)],
-                      ),
-                      borderRadius: BorderRadius.circular(20),
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: BorderRadius.circular(23),
+                      border: Border.all(color: const Color(0xFFF1F4FB)),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x140B4DB3),
+                          blurRadius: 16,
+                          offset: Offset(0, 5),
+                        ),
+                      ],
                     ),
                     child: Row(
                       children: [
                         Container(
-                          width: 52,
-                          height: 58,
+                          width: 60,
+                          height: 60,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFD4E8FF),
-                            borderRadius: BorderRadius.circular(14),
+                            color: const Color(0xFFE7EEFF),
+                            borderRadius: BorderRadius.circular(17),
                           ),
-                          child: const Icon(
+                          child: const FtAppIcon(
                             Icons.receipt_long_rounded,
-                            color: Color(0xFF1454D1),
+                            color: Color(0xFF1768F2),
                             size: 32,
                           ),
                         ),
@@ -1089,12 +1818,12 @@ class _ExpensesPageState extends State<ExpensesPage> {
                               const Text(
                                 'My Expenses',
                                 style: TextStyle(
-                                  color: Color(0xFF101820),
-                                  fontSize: 18,
+                                  color: Color(0xFF10214A),
+                                  fontSize: 15,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 3),
                               InkWell(
                                 onTap: _selectMonth,
                                 borderRadius: BorderRadius.circular(8),
@@ -1104,20 +1833,25 @@ class _ExpensesPageState extends State<ExpensesPage> {
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Text(
-                                        isCurrentMonth
-                                            ? 'This Month'
-                                            : '${_monthLabel(_selectedMonth.month)} ${_selectedMonth.year}',
-                                        style: const TextStyle(
-                                          color: Color(0xFF536070),
-                                          fontSize: 14,
+                                      Flexible(
+                                        child: Text(
+                                          isCurrentMonth
+                                              ? 'This Month'
+                                              : '${_monthLabel(_selectedMonth.month)} ${_selectedMonth.year}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Color(0xFF1768F2),
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(width: 5),
-                                      const Icon(
+                                      const FtAppIcon(
                                         Icons.keyboard_arrow_down_rounded,
-                                        color: Color(0xFF536070),
-                                        size: 20,
+                                        color: Color(0xFF1768F2),
+                                        size: 18,
                                       ),
                                     ],
                                   ),
@@ -1126,23 +1860,28 @@ class _ExpensesPageState extends State<ExpensesPage> {
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        Container(
+                          width: 1,
+                          height: 48,
+                          color: const Color(0xFFDCE5F5),
+                        ),
+                        const SizedBox(width: 11),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
                               _expenseCurrency(total),
                               style: const TextStyle(
-                                color: Color(0xFF101820),
-                                fontSize: 23,
+                                color: Color(0xFF10214A),
+                                fontSize: 22,
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
                             const Text(
                               'Total Expenses',
                               style: TextStyle(
-                                color: Color(0xFF536070),
-                                fontSize: 12,
+                                color: Color(0xFF53627A),
+                                fontSize: 10,
                               ),
                             ),
                           ],
@@ -1150,46 +1889,81 @@ class _ExpensesPageState extends State<ExpensesPage> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 20),
                   if (_error != null) _ErrorCard(message: _error!),
                   Row(
                     children: [
                       for (final filter in const [
-                        (id: 'all', label: 'All'),
-                        (id: 'pending', label: 'Pending'),
-                        (id: 'approved', label: 'Approved'),
-                        (id: 'rejected', label: 'Rejected'),
+                        (
+                          id: 'all',
+                          label: 'All',
+                          icon: Icons.grid_view_rounded
+                        ),
+                        (
+                          id: 'pending',
+                          label: 'Pending',
+                          icon: Icons.access_time_rounded,
+                        ),
+                        (
+                          id: 'approved',
+                          label: 'Approved',
+                          icon: Icons.check_rounded
+                        ),
+                        (
+                          id: 'rejected',
+                          label: 'Rejected',
+                          icon: Icons.close_rounded
+                        ),
                       ])
                         Expanded(
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
                             child: ChoiceChip(
                               showCheckmark: false,
-                              label: Center(child: Text(filter.label)),
+                              label: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  FtAppIcon(
+                                    filter.icon,
+                                    color: _selectedStatus == filter.id
+                                        ? Colors.white
+                                        : const Color(0xFF53627A),
+                                    size: 13,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      filter.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
                               selected: _selectedStatus == filter.id,
                               onSelected: (_) =>
                                   setState(() => _selectedStatus = filter.id),
-                              selectedColor: const Color(0xFF1454D1),
-                              backgroundColor: const Color(0xFFE6EAF1),
+                              selectedColor: const Color(0xFF1768F2),
+                              backgroundColor: const Color(0xFFE9EEFA),
                               labelStyle: TextStyle(
                                 color: _selectedStatus == filter.id
                                     ? Colors.white
-                                    : const Color(0xFF202735),
-                                fontSize: 12,
+                                    : const Color(0xFF10214A),
+                                fontSize: 10,
                                 fontWeight: FontWeight.w700,
                               ),
                               shape: const StadiumBorder(),
                               side: BorderSide.none,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 8,
+                                horizontal: 3,
+                                vertical: 7,
                               ),
                             ),
                           ),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   if (monthItems.isEmpty && _error == null)
                     const _EmptyCard(
                       icon: Icons.receipt_long_outlined,
@@ -1206,6 +1980,72 @@ class _ExpensesPageState extends State<ExpensesPage> {
                   ...visible.map(
                     (expense) => _ExpenseListCard(expense: expense),
                   ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 13, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAF1FF),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: const Color(0xFFDCE7FC)),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x100B4DB3),
+                          blurRadius: 12,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFD9E7FF),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const FtAppIcon(
+                            Icons.info_outline_rounded,
+                            color: Color(0xFF1768F2),
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Keep your expenses organized!',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Color(0xFF10214A),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text(
+                                'Add new expenses or track your pending ones.',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Color(0xFF26334D),
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const FtAppIcon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF1768F2),
+                          size: 24,
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1219,116 +2059,155 @@ class _ExpenseListCard extends StatelessWidget {
   final ExpenseItem expense;
 
   @override
-  Widget build(BuildContext context) {
-    final categoryColor = _expenseColor(expense.category);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      elevation: 1,
-      shadowColor: const Color(0x1410214A),
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE2E7EF)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        child: Row(
-          children: [
-            Container(
-              width: 58,
-              height: 62,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: categoryColor.withValues(alpha: .12),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Icon(
-                _expenseIcon(expense.category),
-                color: categoryColor,
-                size: 31,
-              ),
-            ),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _expenseCategoryLabel(expense.category),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF111820),
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.calendar_today_rounded,
-                        color: Color(0xFF58616D),
-                        size: 16,
-                      ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: Text(
-                          _expenseDateLabel(expense.expenseDate),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF505762),
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (expense.description.trim().isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      expense.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF78808A),
-                        fontSize: 10,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  _expenseCurrency(expense.amount),
-                  style: const TextStyle(
-                    color: Color(0xFF111820),
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _ExpenseStatusPill(status: expense.approvalStatus),
-                if (expense.receiptPath.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  const Icon(
-                    Icons.attach_file_rounded,
-                    color: Color(0xFF687384),
-                    size: 15,
-                  ),
-                ],
-              ],
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFF0F3FA)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x140B4DB3),
+              blurRadius: 14,
+              offset: Offset(0, 5),
             ),
           ],
         ),
-      ),
-    );
-  }
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 4,
+              decoration: const BoxDecoration(
+                color: Color(0xFF1768F2),
+                borderRadius: BorderRadius.horizontal(
+                  left: Radius.circular(20),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 60,
+                      height: 60,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE7EEFF),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: FtAppIcon(
+                        _expenseIcon(expense.category),
+                        color: const Color(0xFF1768F2),
+                        size: 31,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _expenseCategoryLabel(expense.category),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF10214A),
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Row(
+                            children: [
+                              const FtAppIcon(
+                                Icons.calendar_month_rounded,
+                                color: Color(0xFF53627A),
+                                size: 15,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  _expenseDateLabel(expense.expenseDate),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Color(0xFF53627A),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (expense.description.trim().isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                const FtAppIcon(
+                                  Icons.location_on_rounded,
+                                  color: Color(0xFF53627A),
+                                  size: 15,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    expense.description,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Color(0xFF53627A),
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          _expenseCurrency(expense.amount),
+                          style: const TextStyle(
+                            color: Color(0xFF10214A),
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _ExpenseStatusPill(status: expense.approvalStatus),
+                      ],
+                    ),
+                    const SizedBox(width: 4),
+                    const FtAppIcon(
+                      Icons.chevron_right_rounded,
+                      color: Color(0xFF53627A),
+                      size: 22,
+                    ),
+                    if (expense.receiptPath.isNotEmpty)
+                      Padding(
+                        padding: EdgeInsets.only(left: 2),
+                        child: FtAppIcon(
+                          Icons.attach_file_rounded,
+                          color: Color(0xFF687384),
+                          size: 14,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 class _ExpenseStatusPill extends StatelessWidget {
@@ -1358,7 +2237,7 @@ class _ExpenseStatusPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: color, size: 16),
+          FtAppIcon(icon, color: color, size: 16),
           const SizedBox(width: 4),
           Text(
             _titleCase(normalized),
@@ -1373,14 +2252,6 @@ class _ExpenseStatusPill extends StatelessWidget {
     );
   }
 }
-
-Color _expenseColor(String category) => switch (category.toLowerCase()) {
-      'fuel' || 'petrol' => const Color(0xFF1762B2),
-      'food' => const Color(0xFF9A5A24),
-      'travel' => const Color(0xFF7657A5),
-      'hotel' || 'lodging' => const Color(0xFF218C70),
-      _ => const Color(0xFF1454D1),
-    };
 
 String _expenseCategoryLabel(String category) {
   final normalized = category.toLowerCase();
@@ -1420,14 +2291,23 @@ class VisitsPage extends StatefulWidget {
 class _VisitsPageState extends State<VisitsPage> {
   List<VisitItem> _items = [];
   List<VisitItem> _todayItems = [];
+  List<ScheduledVisitItem> _scheduledItems = [];
   List<DistributorItem> _customers = [];
+  final TextEditingController _search = TextEditingController();
   String? _error;
   String _placeFilter = '';
   String _statusFilter = 'all';
+  String _searchQuery = '';
   String _dateFilter = 'all';
   DateTime? _selectedVisitDate;
   bool _showMap = false;
   bool _loading = true;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -1438,6 +2318,9 @@ class _VisitsPageState extends State<VisitsPage> {
   Future<void> _load() async {
     setState(() => _loading = true);
     final r = await VisitsRepository().listMine(limit: 1000);
+    final schedulesResult = await ScheduledVisitsRepository().listMine(
+      limit: 1000,
+    );
     final todayResult = widget.attendanceId == null
         ? null
         : await VisitsRepository().listForAttendance(widget.attendanceId!);
@@ -1445,18 +2328,30 @@ class _VisitsPageState extends State<VisitsPage> {
     if (!mounted) return;
     List<DistributorItem> customers = [];
     String? customerError;
+    List<ScheduledVisitItem> schedules = [];
+    String? scheduleError;
     customersResult.when(
       ok: (list) => customers = list,
       err: (message) =>
           customerError = 'Customer details unavailable: $message',
     );
+    schedulesResult.when(
+      ok: (list) => schedules = list,
+      err: (message) =>
+          scheduleError = 'Upcoming schedules unavailable: $message',
+    );
     r.when(
       ok: (list) => setState(() {
         _items = list;
+        _scheduledItems = schedules;
         _customers = customers;
         _placeFilter = '';
         _loading = false;
-        _error = customerError;
+        _error = [customerError, scheduleError]
+            .whereType<String>()
+            .join('\n')
+            .trim();
+        if (_error!.isEmpty) _error = null;
       }),
       err: (m) => setState(() {
         _error = m;
@@ -1495,9 +2390,35 @@ class _VisitsPageState extends State<VisitsPage> {
     return visit.distributorName;
   }
 
+  String _visitLocationFor(VisitItem visit) {
+    final address = visit.toPlaceAddress.trim();
+    if (address.isNotEmpty) return address;
+    final destination = visit.toPlaceName.trim();
+    if (destination.isNotEmpty && destination != visit.distributorName) {
+      return destination;
+    }
+    for (final customer in _customers) {
+      if (customer.id == visit.distributorId) {
+        final customerAddress = customer.address.trim();
+        final city = customer.city.trim();
+        if (customerAddress.isNotEmpty && city.isNotEmpty) {
+          return '$customerAddress, $city';
+        }
+        if (customerAddress.isNotEmpty) return customerAddress;
+        if (city.isNotEmpty) return city;
+        break;
+      }
+    }
+    final fromAddress = visit.fromPlaceAddress.trim();
+    if (fromAddress.isNotEmpty) return fromAddress;
+    final fromPlace = visit.fromPlaceName.trim();
+    return fromPlace.isEmpty ? 'Location not recorded' : fromPlace;
+  }
+
   List<String> _placeOptions(Iterable<VisitItem> visits) {
     final places = visits
         .expand((visit) => [_fromPlaceFor(visit), _toPlaceFor(visit)])
+        .followedBy(_scheduledItems.map((visit) => visit.locationName))
         .toSet()
         .toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
@@ -1514,13 +2435,204 @@ class _VisitsPageState extends State<VisitsPage> {
   bool _isToday(VisitItem visit) {
     final checkIn = DateTime.tryParse(visit.checkIn)?.toLocal();
     if (checkIn == null) return false;
-    final now = DateTime.now();
-    return checkIn.year == now.year &&
-        checkIn.month == now.month &&
-        checkIn.day == now.day;
+    return _isSameDay(checkIn, DateTime.now());
   }
 
-  void _clearPlaceFilter() => setState(() => _placeFilter = '');
+  bool _isSameDay(DateTime first, DateTime second) =>
+      first.year == second.year &&
+      first.month == second.month &&
+      first.day == second.day;
+
+  Future<void> _cancelScheduled(ScheduledVisitItem schedule) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel scheduled visit?'),
+        content:
+            Text('Cancel the visit planned with ${schedule.distributorName}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep visit'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Cancel visit'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final result = await ScheduledVisitsRepository().cancel(schedule.id);
+    if (!mounted) return;
+    result.when(
+      ok: (_) => unawaited(_load()),
+      err: (message) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      ),
+    );
+  }
+
+  Future<void> _showVisitFilters(List<String> places) async {
+    var status = _statusFilter;
+    var dateFilter = _dateFilter;
+    var place = _placeFilter;
+    var selectedDate = _selectedVisitDate;
+    final filters = await showModalBottomSheet<_VisitFilterSelection>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, updateSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Filter visits',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  key: ValueKey('status-$status'),
+                  initialValue: status,
+                  decoration: const InputDecoration(labelText: 'Status'),
+                  items: const [
+                    DropdownMenuItem(value: 'all', child: Text('All visits')),
+                    DropdownMenuItem(
+                      value: 'upcoming',
+                      child: Text('Upcoming'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'completed',
+                      child: Text('Completed'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'in_progress',
+                      child: Text('In progress'),
+                    ),
+                  ],
+                  onChanged: (value) =>
+                      updateSheet(() => status = value ?? 'all'),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  key: ValueKey('date-$dateFilter-${selectedDate?.day}'),
+                  initialValue: dateFilter,
+                  decoration: const InputDecoration(labelText: 'Date'),
+                  items: [
+                    const DropdownMenuItem(
+                      value: 'all',
+                      child: Text('All dates'),
+                    ),
+                    const DropdownMenuItem(
+                      value: 'today',
+                      child: Text('Today'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'date',
+                      child: Text(
+                        selectedDate == null
+                            ? 'Choose date'
+                            : _visitDateLabel(
+                                selectedDate!.toIso8601String(),
+                              ),
+                      ),
+                    ),
+                  ],
+                  onChanged: (value) async {
+                    if (value == 'date') {
+                      final selected = await showDatePicker(
+                        context: context,
+                        initialDate: selectedDate ?? DateTime.now(),
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime.now().add(
+                          const Duration(days: 365),
+                        ),
+                      );
+                      if (selected != null) {
+                        updateSheet(() {
+                          dateFilter = 'date';
+                          selectedDate = selected;
+                        });
+                      }
+                    } else {
+                      updateSheet(() {
+                        dateFilter = value ?? 'all';
+                        selectedDate = null;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  key: ValueKey('place-$place'),
+                  initialValue: place,
+                  decoration: const InputDecoration(labelText: 'Place'),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('All places'),
+                    ),
+                    ...places.map(
+                      (option) => DropdownMenuItem(
+                        value: option,
+                        child: Text(
+                          option,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: (value) => updateSheet(() => place = value ?? ''),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(
+                        const _VisitFilterSelection(
+                          status: 'all',
+                          dateFilter: 'all',
+                          selectedDate: null,
+                          place: '',
+                        ),
+                      ),
+                      child: const Text('Clear'),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(
+                        _VisitFilterSelection(
+                          status: status,
+                          dateFilter: dateFilter,
+                          selectedDate: selectedDate,
+                          place: place,
+                        ),
+                      ),
+                      child: const Text('Apply filters'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (filters == null || !mounted) return;
+    setState(() {
+      _statusFilter = filters.status;
+      _dateFilter = filters.dateFilter;
+      _selectedVisitDate = filters.selectedDate;
+      _placeFilter = filters.place;
+    });
+  }
 
   Future<void> _start() async {
     final id = widget.attendanceId;
@@ -1552,39 +2664,47 @@ class _VisitsPageState extends State<VisitsPage> {
     if (mounted) await _openActiveVisit(visit);
   }
 
-  Future<void> _add() async {
+  Future<void> _startScheduled(ScheduledVisitItem schedule) async {
     final id = widget.attendanceId;
     if (id == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Check in before adding a visit.')),
+        const SnackBar(content: Text('Check in before starting a visit.')),
       );
       return;
     }
-    if (_todayItems.length >= FtConstants.maxVisitsPerDay) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Daily visit limit reached (max 5).')),
-      );
-      return;
-    }
-    if (_todayItems.any((visit) => visit.isOpen)) {
+    if (_todayItems.length >= FtConstants.maxVisitsPerDay ||
+        _todayItems.any((visit) => visit.isOpen)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Finish the open visit before adding another.'),
+          content: Text('Finish the open visit before starting another.'),
         ),
       );
       return;
     }
     final visit = await Navigator.of(context).push<VisitItem>(
       MaterialPageRoute(
-        builder: (_) => AddVisitPage(
+        builder: (_) => StartVisitPage(
           attendanceId: id,
+          scheduledVisit: schedule,
           onOpenProfile: widget.onOpenProfile,
         ),
       ),
     );
     if (visit == null || !mounted) return;
     await _load();
-    if (visit.isOpen && mounted) await _openActiveVisit(visit);
+    if (mounted) await _openActiveVisit(visit);
+  }
+
+  Future<void> _add() async {
+    final visit = await Navigator.of(context).push<ScheduledVisitItem>(
+      MaterialPageRoute(
+        builder: (_) => AddVisitPage(
+          onOpenProfile: widget.onOpenProfile,
+        ),
+      ),
+    );
+    if (visit == null || !mounted) return;
+    await _load();
   }
 
   Future<void> _openActiveVisit(VisitItem visit) async {
@@ -1621,7 +2741,6 @@ class _VisitsPageState extends State<VisitsPage> {
         builder: (_) => _VisitDetailsPage(
           visit: visit,
           customer: customers.isEmpty ? null : customers.first,
-          preview: visit.id.startsWith('preview-'),
           onOpenProfile: widget.onOpenProfile,
         ),
       ),
@@ -1641,44 +2760,128 @@ class _VisitsPageState extends State<VisitsPage> {
         checkIn.day == selectedDate.day;
   }
 
-  Future<void> _selectVisitDate() async {
-    final selected = await showDatePicker(
-      context: context,
-      initialDate: _selectedVisitDate ?? DateTime.now(),
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
-    );
-    if (selected == null || !mounted) return;
+  void _showAllVisits() {
+    _search.clear();
     setState(() {
-      _dateFilter = 'date';
-      _selectedVisitDate = selected;
+      _searchQuery = '';
+      _statusFilter = 'all';
+      _dateFilter = 'all';
+      _selectedVisitDate = null;
+      _placeFilter = '';
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final preview = !_loading && _items.isEmpty;
-    final sourceItems = preview ? _previewVisitExamples() : _items;
-    final visibleItems = _filterPlaces(sourceItems).where((visit) {
-      final matchesStatus =
-          _statusFilter == 'all' || _visitStatus(visit) == _statusFilter;
-      return matchesStatus && _matchesDate(visit);
+    final query = _searchQuery.trim().toLowerCase();
+    final visibleItems =
+        filterVisitsByStatus(_filterPlaces(_items), status: _statusFilter)
+            .where((visit) {
+      final matchesQuery = query.isEmpty ||
+          visit.distributorName.toLowerCase().contains(query) ||
+          _fromPlaceFor(visit).toLowerCase().contains(query) ||
+          _toPlaceFor(visit).toLowerCase().contains(query) ||
+          visit.remarks.toLowerCase().contains(query);
+      return _matchesDate(visit) && matchesQuery;
     }).toList();
-    final places = _placeOptions(sourceItems);
-    final openVisits = visibleItems
-        .where((visit) => _visitStatus(visit) == 'in_progress')
-        .length;
+    final sortedItems = [...visibleItems]..sort((first, second) {
+        final firstDate = DateTime.tryParse(first.checkIn) ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        final secondDate = DateTime.tryParse(second.checkIn) ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        return secondDate.compareTo(firstDate);
+      });
+    final upcomingItems =
+        sortedItems.where((visit) => _visitStatus(visit) == 'upcoming').toList()
+          ..sort((first, second) {
+            final firstDate = DateTime.tryParse(first.checkIn) ??
+                DateTime.fromMillisecondsSinceEpoch(0);
+            final secondDate = DateTime.tryParse(second.checkIn) ??
+                DateTime.fromMillisecondsSinceEpoch(0);
+            return firstDate.compareTo(secondDate);
+          });
+    final recentItems = sortedItems
+        .where((visit) => _visitStatus(visit) != 'upcoming')
+        .toList();
+    final visibleSchedules = _scheduledItems.where((schedule) {
+      if (_statusFilter != 'all' && _statusFilter != 'upcoming') return false;
+      final scheduledAt = DateTime.tryParse(schedule.scheduledAt)?.toLocal();
+      if (scheduledAt == null) return false;
+      if (_dateFilter == 'today' && !_isSameDay(scheduledAt, DateTime.now())) {
+        return false;
+      }
+      if (_dateFilter == 'date' &&
+          _selectedVisitDate != null &&
+          !_isSameDay(scheduledAt, _selectedVisitDate!)) {
+        return false;
+      }
+      if (_placeFilter.isNotEmpty && schedule.locationName != _placeFilter) {
+        return false;
+      }
+      return query.isEmpty ||
+          schedule.distributorName.toLowerCase().contains(query) ||
+          schedule.locationName.toLowerCase().contains(query) ||
+          schedule.locationAddress.toLowerCase().contains(query) ||
+          schedule.purpose.toLowerCase().contains(query) ||
+          schedule.remarks.toLowerCase().contains(query);
+    }).toList()
+      ..sort((first, second) {
+        final firstDate = DateTime.tryParse(first.scheduledAt) ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        final secondDate = DateTime.tryParse(second.scheduledAt) ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        return firstDate.compareTo(secondDate);
+      });
+    final places = _placeOptions(_items);
     final statusCounts = <String, int>{
-      'all': sourceItems.length,
+      'all': _items.length + _scheduledItems.length,
       for (final status in ['completed', 'upcoming', 'in_progress'])
-        status:
-            sourceItems.where((visit) => _visitStatus(visit) == status).length,
+        status: _items.where((visit) => _visitStatus(visit) == status).length +
+            (status == 'upcoming' ? _scheduledItems.length : 0),
     };
 
+    Widget visitCard(VisitItem visit) {
+      final status = _visitStatus(visit);
+      return _VisitRecordCard(
+        visit: visit,
+        location: _visitLocationFor(visit),
+        status: status,
+        onOpen: () => _showDetails(visit),
+        onStart: () => unawaited(_start()),
+        onContinue: () => unawaited(_openActiveVisit(visit)),
+        onCheckOut: () => unawaited(_checkout(visit)),
+      );
+    }
+
     return Scaffold(
-      backgroundColor: FtTheme.slate50,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Visits'),
+        toolbarHeight: 70,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: FtTheme.navy,
+        scrolledUnderElevation: 0,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              'Field Visits',
+              style: TextStyle(
+                color: Color(0xFF101A35),
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            Text(
+              'Plan, start and track customer visits',
+              style: TextStyle(
+                color: Color(0xFF303A50),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
         actions: [
           if (widget.onOpenProfile != null)
             FtProfileMenuButton(
@@ -1700,6 +2903,11 @@ class _VisitsPageState extends State<VisitsPage> {
               },
             )
           : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: FieldTrackActionButton(
+        label: 'Add Visit',
+        onPressed: _add,
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -1708,286 +2916,210 @@ class _VisitsPageState extends State<VisitsPage> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
                 children: [
-                  _ModuleSummary(
-                    icon: Icons.storefront_outlined,
-                    title: 'Field visits',
-                    subtitle: '${visibleItems.length} visits shown · '
-                        '$openVisits open',
-                    color: FtTheme.emerald,
-                  ),
-                  if (preview) ...[
-                    const SizedBox(height: 8),
-                    const FtStatusChip(
-                      label: 'PREVIEW EXAMPLES · NOT SAVED',
-                      ok: false,
-                    ),
-                  ],
+                  const _VisitsHero(),
                   const SizedBox(height: 14),
-                  SizedBox(
-                    height: 70,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: 4,
-                      separatorBuilder: (_, __) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        const categories = [
-                          (id: 'all', label: 'All visits'),
-                          (id: 'completed', label: 'Completed'),
-                          (id: 'upcoming', label: 'Upcoming'),
-                          (id: 'in_progress', label: 'In progress'),
-                        ];
-                        final category = categories[index];
-                        return FtCountFilterCard(
-                          label: category.label,
-                          count: statusCounts[category.id] ?? 0,
-                          selected: _statusFilter == category.id,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _VisitSummaryMetric(
+                          label: 'All Visits',
+                          value: statusCounts['all'] ?? 0,
+                          icon: Icons.event_available_outlined,
+                          accent: FtTheme.emerald,
+                          highlighted: _statusFilter == 'all',
+                          onTap: () => setState(() => _statusFilter = 'all'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _VisitSummaryMetric(
+                          label: 'Completed',
+                          value: statusCounts['completed'] ?? 0,
+                          icon: Icons.check_circle_outline_rounded,
+                          accent: FtTheme.navy,
+                          highlighted: _statusFilter == 'completed',
                           onTap: () =>
-                              setState(() => _statusFilter = category.id),
-                        );
-                      },
-                    ),
+                              setState(() => _statusFilter = 'completed'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _VisitSummaryMetric(
+                          label: 'Upcoming',
+                          value: statusCounts['upcoming'] ?? 0,
+                          icon: Icons.event_available_outlined,
+                          accent: FtTheme.emerald,
+                          highlighted: _statusFilter == 'upcoming',
+                          onTap: () =>
+                              setState(() => _statusFilter = 'upcoming'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  _VisitViewToggle(
+                    showMap: _showMap,
+                    onChanged: (showMap) => setState(() => _showMap = showMap),
                   ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: _dateFilter,
-                          decoration: const InputDecoration(
-                            labelText: 'Date',
-                            prefixIcon: Icon(Icons.calendar_today_outlined),
+                        child: Container(
+                          height: 50,
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.surface,
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(color: const Color(0xFFE0E5EC)),
                           ),
-                          items: [
-                            const DropdownMenuItem(
-                              value: 'all',
-                              child: Text('All dates'),
-                            ),
-                            const DropdownMenuItem(
-                              value: 'today',
-                              child: Text('Today'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'date',
-                              child: Text(
-                                _selectedVisitDate == null
-                                    ? 'Choose date'
-                                    : _dateOnly(
-                                        _selectedVisitDate!.toIso8601String(),
-                                      ),
+                          child: TextField(
+                            controller: _search,
+                            onChanged: (value) =>
+                                setState(() => _searchQuery = value),
+                            decoration: InputDecoration(
+                              hintText: 'Search by customer, place...',
+                              hintStyle: const TextStyle(
+                                color: Color(0xFF495365),
+                                fontSize: 13,
                               ),
+                              prefixIcon: const FtAppIcon(
+                                Icons.search_rounded,
+                                color: Color(0xFF344054),
+                              ),
+                              suffixIcon: _search.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Clear search',
+                                      onPressed: () {
+                                        _search.clear();
+                                        setState(() => _searchQuery = '');
+                                      },
+                                      icon:
+                                          const FtAppIcon(Icons.close_rounded),
+                                    ),
+                              border: InputBorder.none,
+                              contentPadding:
+                                  const EdgeInsets.symmetric(vertical: 14),
                             ),
-                          ],
-                          onChanged: (value) {
-                            if (value == 'date') {
-                              unawaited(_selectVisitDate());
-                            } else {
-                              setState(() => _dateFilter = value ?? 'all');
-                            }
-                          },
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      SegmentedButton<bool>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(
-                            value: false,
-                            icon: Icon(Icons.view_list_outlined),
-                            label: Text('List'),
-                          ),
-                          ButtonSegment(
-                            value: true,
-                            icon: Icon(Icons.map_outlined),
-                            label: Text('Map'),
-                          ),
-                        ],
-                        selected: {_showMap},
-                        onSelectionChanged: (selection) =>
-                            setState(() => _showMap = selection.first),
+                      _VisitFilterButton(
+                        active: _statusFilter != 'all' ||
+                            _dateFilter != 'all' ||
+                            _placeFilter.isNotEmpty,
+                        onPressed: () => _showVisitFilters(places),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: _start,
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: const Text('Start Visit'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _add,
-                          icon: const Icon(Icons.add_location_alt_outlined),
-                          label: const Text('Add Visit'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  FtCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Filter visit history by place',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 10),
-                        DropdownButtonFormField<String>(
-                          initialValue: _placeFilter,
-                          decoration: const InputDecoration(
-                            labelText: 'Place',
-                            prefixIcon: Icon(Icons.location_on_outlined),
-                          ),
-                          items: [
-                            const DropdownMenuItem(
-                              value: '',
-                              child: Text('All places'),
-                            ),
-                            ...places.map(
-                              (place) => DropdownMenuItem(
-                                value: place,
-                                child: Text(
-                                  place,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                          ],
-                          onChanged: (value) =>
-                              setState(() => _placeFilter = value ?? ''),
-                        ),
-                        if (_placeFilter.isNotEmpty)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: _clearPlaceFilter,
-                              child: const Text('Clear filters'),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (_error != null) _ErrorCard(message: _error!),
-                  if (visibleItems.isEmpty && _error == null)
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    _ErrorCard(message: _error!),
+                  ],
+                  const SizedBox(height: 16),
+                  if (visibleItems.isEmpty &&
+                      visibleSchedules.isEmpty &&
+                      _error == null) ...[
                     _EmptyCard(
                       icon: Icons.storefront_outlined,
-                      title: _dateFilter == 'today'
-                          ? 'No visits today'
+                      title: _items.isEmpty && _scheduledItems.isEmpty
+                          ? 'No visits yet'
                           : 'No visits match these filters',
-                      message: _dateFilter == 'today'
-                          ? 'No customer visits have been recorded today.'
-                          : 'Adjust the status, date, or place filter and try again.',
+                      message: _items.isEmpty && _scheduledItems.isEmpty
+                          ? 'Your saved customer visits will appear here.'
+                          : 'Adjust the search or filters to see visits.',
                     ),
-                  if (_showMap && visibleItems.isNotEmpty)
+                  ] else if (_showMap)
                     _VisitHistoryMap(
                       visits: visibleItems,
+                      scheduledVisits: visibleSchedules,
                       onVisitTap: _showDetails,
-                    ),
-                  if (!_showMap)
-                    ...visibleItems.map(
-                      (visit) => Card(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(FtTheme.cardRadius),
-                          side: const BorderSide(color: FtTheme.border),
+                      onScheduledVisitTap: _startScheduled,
+                    )
+                  else ...[
+                    if (upcomingItems.isNotEmpty ||
+                        visibleSchedules.isNotEmpty) ...[
+                      _VisitSectionHeading(
+                        title: 'Upcoming Visits '
+                            '(${upcomingItems.length + visibleSchedules.length})',
+                      ),
+                      const SizedBox(height: 10),
+                      ...upcomingItems.map(visitCard),
+                      ...visibleSchedules.map(
+                        (schedule) => _ScheduledVisitCard(
+                          schedule: schedule,
+                          onStart: () => unawaited(_startScheduled(schedule)),
+                          onCancel: () => unawaited(_cancelScheduled(schedule)),
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(15),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const CircleAvatar(
-                                    backgroundColor: FtTheme.emeraldSoft,
-                                    foregroundColor: FtTheme.emeraldDark,
-                                    child: Icon(Icons.storefront_outlined),
-                                  ),
-                                  const SizedBox(width: 11),
-                                  Expanded(
-                                    child: Text(
-                                      visit.distributorName,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                  _StatusPill(status: _visitStatus(visit)),
-                                ],
+                      ),
+                      const SizedBox(height: 18),
+                    ],
+                    if (recentItems.isNotEmpty) ...[
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Recent Visits',
+                              style: TextStyle(
+                                color: Color(0xFF101A35),
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.3,
                               ),
-                              const SizedBox(height: 10),
-                              const SizedBox(height: 8),
-                              _VisitInfoLine(
-                                icon: Icons.calendar_today_outlined,
-                                text: _dateOnly(visit.checkIn),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _showAllVisits,
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
                               ),
-                              _VisitInfoLine(
-                                icon: Icons.login_rounded,
-                                text: 'Start · ${_formatClock(visit.checkIn)}',
-                              ),
-                              if (visit.checkOut != null)
-                                _VisitInfoLine(
-                                  icon: Icons.logout_rounded,
-                                  text:
-                                      'End · ${_formatClock(visit.checkOut!)}',
-                                ),
-                              _VisitInfoLine(
-                                icon: Icons.place_outlined,
-                                text: 'From ${_fromPlaceFor(visit)} → '
-                                    'To ${_toPlaceFor(visit)}',
-                              ),
-                              if (visit.remarks.isNotEmpty) ...[
-                                const SizedBox(height: 6),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
                                 Text(
-                                  visit.remarks,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
+                                  'View All',
+                                  style: TextStyle(
+                                    color: FtTheme.emeraldDark,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                SizedBox(width: 4),
+                                FtAppIcon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 18,
+                                  color: FtTheme.emeraldDark,
                                 ),
                               ],
-                              const Divider(height: 20),
-                              Row(
-                                children: [
-                                  TextButton.icon(
-                                    onPressed: () => _showDetails(visit),
-                                    icon: const Icon(Icons.info_outline),
-                                    label: const Text('Details'),
-                                  ),
-                                  const Spacer(),
-                                  if (visit.isOpen &&
-                                      !visit.id.startsWith('preview-'))
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          tooltip: 'Open active visit screen',
-                                          onPressed: () =>
-                                              _openActiveVisit(visit),
-                                          icon: const Icon(
-                                            Icons.timer_outlined,
-                                          ),
-                                        ),
-                                        FilledButton.tonalIcon(
-                                          onPressed: () => _checkout(visit),
-                                          icon: const Icon(Icons.logout),
-                                          label: const Text('Check out'),
-                                        ),
-                                      ],
-                                    ),
-                                ],
-                              ),
-                            ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ...recentItems.map(visitCard),
+                    ],
+                    if (recentItems.isEmpty &&
+                        upcomingItems.isEmpty &&
+                        visibleSchedules.isNotEmpty) ...[
+                      const _VisitSectionHeading(title: 'Recent Visits'),
+                      const SizedBox(height: 6),
+                      Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          'Completed visits will appear here.',
+                          style: TextStyle(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 12,
                           ),
                         ),
                       ),
-                    ),
+                    ],
+                  ],
                 ],
               ),
             ),
@@ -1995,14 +3127,32 @@ class _VisitsPageState extends State<VisitsPage> {
   }
 }
 
+class _VisitFilterSelection {
+  const _VisitFilterSelection({
+    required this.status,
+    required this.dateFilter,
+    required this.selectedDate,
+    required this.place,
+  });
+
+  final String status;
+  final String dateFilter;
+  final DateTime? selectedDate;
+  final String place;
+}
+
 class _VisitHistoryMap extends StatelessWidget {
   const _VisitHistoryMap({
     required this.visits,
+    required this.scheduledVisits,
     required this.onVisitTap,
+    required this.onScheduledVisitTap,
   });
 
   final List<VisitItem> visits;
+  final List<ScheduledVisitItem> scheduledVisits;
   final ValueChanged<VisitItem> onVisitTap;
+  final ValueChanged<ScheduledVisitItem> onScheduledVisitTap;
 
   @override
   Widget build(BuildContext context) {
@@ -2010,7 +3160,18 @@ class _VisitHistoryMap extends StatelessWidget {
         .map((visit) => (visit: visit, point: _visitPoint(visit)))
         .where((entry) => entry.point != null)
         .toList();
-    if (plottedVisits.isEmpty) {
+    final plottedSchedules = scheduledVisits
+        .map(
+          (schedule) => (
+            schedule: schedule,
+            point: LatLng(
+              schedule.locationLatitude,
+              schedule.locationLongitude,
+            ),
+          ),
+        )
+        .toList();
+    if (plottedVisits.isEmpty && plottedSchedules.isEmpty) {
       return const _EmptyCard(
         icon: Icons.location_off_outlined,
         title: 'No visit GPS points',
@@ -2019,130 +3180,1087 @@ class _VisitHistoryMap extends StatelessWidget {
       );
     }
 
-    final points = plottedVisits.map((entry) => entry.point!).toList();
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        height: 360,
-        child: Stack(
-          children: [
-            FlutterMap(
-              options: MapOptions(
-                initialCenter: points.first,
-                initialZoom: 13,
-                initialCameraFit: points.length > 1
-                    ? CameraFit.bounds(
-                        bounds: LatLngBounds.fromPoints(points),
-                        padding: const EdgeInsets.all(48),
-                      )
-                    : null,
-              ),
+    final points = [
+      ...plottedVisits.map((entry) => entry.point!),
+      ...plottedSchedules.map((entry) => entry.point),
+    ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A14213D),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 13, 14, 10),
+            child: Row(
               children: [
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'app.fieldtrack.employee',
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF2FF),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const FtAppIcon(
+                    Icons.map_outlined,
+                    color: Color(0xFF175CD3),
+                    size: 20,
+                  ),
                 ),
-                MarkerLayer(
-                  markers: plottedVisits.map((entry) {
-                    final visit = entry.visit;
-                    return Marker(
-                      point: entry.point!,
-                      width: 48,
-                      height: 48,
-                      child: GestureDetector(
-                        onTap: () => onVisitTap(visit),
-                        child: Tooltip(
-                          message: visit.distributorName,
-                          child: Icon(
-                            Icons.location_on_rounded,
-                            color: switch (_visitStatusFor(visit)) {
-                              'upcoming' => const Color(0xFFB45309),
-                              'in_progress' => const Color(0xFF15803D),
-                              _ => const Color(0xFF2563EB),
-                            },
-                            size: 38,
-                          ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Visit locations',
+                        style: TextStyle(
+                          color: Color(0xFF101A35),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
-                    );
-                  }).toList(),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${plottedVisits.length} visits · '
+                        '${plottedSchedules.length} scheduled',
+                        style: TextStyle(
+                          color: Color(0xFF667085),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF2FF),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '${points.length} pins',
+                    style: TextStyle(
+                      color: Color(0xFF175CD3),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ],
             ),
-            Positioned(
-              right: 8,
-              bottom: 8,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .9),
-                  borderRadius: BorderRadius.circular(6),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            child: Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: const [
+                _VisitMapLegendItem(
+                  color: Color(0xFF2563EB),
+                  label: 'Completed / active',
                 ),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                  child: Text(
-                    '© OpenStreetMap contributors',
-                    style: TextStyle(fontSize: 10, color: Colors.black87),
+                _VisitMapLegendItem(
+                  color: Color(0xFFB45309),
+                  label: 'Scheduled',
+                ),
+              ],
+            ),
+          ),
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(18),
+            ),
+            child: SizedBox(
+              height: 320,
+              child: Stack(
+                children: [
+                  FlutterMap(
+                    options: MapOptions(
+                      initialCenter: points.first,
+                      initialZoom: 13,
+                      initialCameraFit: points.length > 1
+                          ? CameraFit.bounds(
+                              bounds: LatLngBounds.fromPoints(points),
+                              padding: const EdgeInsets.all(48),
+                            )
+                          : null,
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'app.fieldtrack.employee',
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          ...plottedVisits.map((entry) {
+                            final visit = entry.visit;
+                            return Marker(
+                              point: entry.point!,
+                              width: 48,
+                              height: 48,
+                              child: GestureDetector(
+                                onTap: () => onVisitTap(visit),
+                                child: Tooltip(
+                                  message: visit.distributorName,
+                                  child: FtAppIcon(
+                                    Icons.location_on_rounded,
+                                    color: switch (_visitStatusFor(visit)) {
+                                      'upcoming' => const Color(0xFFB45309),
+                                      'in_progress' => const Color(0xFF15803D),
+                                      _ => const Color(0xFF2563EB),
+                                    },
+                                    size: 38,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                          ...plottedSchedules.map((entry) {
+                            final schedule = entry.schedule;
+                            return Marker(
+                              point: entry.point,
+                              width: 48,
+                              height: 48,
+                              child: GestureDetector(
+                                onTap: () => onScheduledVisitTap(schedule),
+                                child: Tooltip(
+                                  message: schedule.distributorName,
+                                  child: const FtAppIcon(
+                                    Icons.location_on_rounded,
+                                    color: Color(0xFFB45309),
+                                    size: 38,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ],
+                  ),
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .9),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Padding(
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        child: Text(
+                          '© OpenStreetMap contributors',
+                          style: TextStyle(fontSize: 10, color: Colors.black87),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VisitMapLegendItem extends StatelessWidget {
+  const _VisitMapLegendItem({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF475467),
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      );
+}
+
+class _VisitsHero extends StatelessWidget {
+  const _VisitsHero();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final artWidth = (constraints.maxWidth * .43).clamp(130.0, 205.0);
+          return Container(
+            height: 136,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: const Color(0xFFEDF4FF),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(17, 18, 0, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        Text(
+                          'Customer Visits',
+                          style: TextStyle(
+                            color: Color(0xFF101A35),
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -.35,
+                          ),
+                        ),
+                        SizedBox(height: 5),
+                        Text(
+                          'Create, track and manage your customer visits.',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Color(0xFF303A50),
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
+                SizedBox(
+                  width: artWidth,
+                  height: 124,
+                  child: const _VisitMapHeroArt(),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+}
+
+class _VisitMapHeroArt extends StatelessWidget {
+  const _VisitMapHeroArt();
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          const Positioned.fill(
+            child: CustomPaint(painter: _FoldedVisitMapPainter()),
+          ),
+          Positioned(
+            right: MediaQuery.sizeOf(context).width < 380 ? 24 : 38,
+            top: 0,
+            child: const FtAppIcon(
+              Icons.location_on_rounded,
+              color: Color(0xFF0756CF),
+              size: 58,
+              shadows: [
+                Shadow(
+                  color: Color(0x30213F7A),
+                  blurRadius: 5,
+                  offset: Offset(0, 3),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+}
+
+class _FoldedVisitMapPainter extends CustomPainter {
+  const _FoldedVisitMapPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 200, size.height / 120);
+
+    final map = ui.Path()
+      ..moveTo(6, 73)
+      ..lineTo(54, 46)
+      ..lineTo(97, 56)
+      ..lineTo(143, 38)
+      ..lineTo(194, 66)
+      ..lineTo(145, 98)
+      ..lineTo(98, 86)
+      ..lineTo(54, 104)
+      ..close();
+    canvas.drawShadow(map, const Color(0x33264068), 7, true);
+    canvas.drawPath(map, Paint()..color = const Color(0xFFFFFFFF));
+
+    final leftLand = ui.Path()
+      ..moveTo(14, 71)
+      ..lineTo(53, 50)
+      ..lineTo(69, 55)
+      ..lineTo(47, 70)
+      ..lineTo(19, 84)
+      ..close();
+    final middleLand = ui.Path()
+      ..moveTo(101, 57)
+      ..lineTo(142, 41)
+      ..lineTo(157, 50)
+      ..lineTo(131, 64)
+      ..lineTo(107, 65)
+      ..close();
+    final rightLand = ui.Path()
+      ..moveTo(152, 72)
+      ..lineTo(182, 65)
+      ..lineTo(188, 69)
+      ..lineTo(150, 91)
+      ..lineTo(136, 86)
+      ..close();
+    final landPaint = Paint()..color = const Color(0xFF91D36F);
+    canvas
+      ..drawPath(leftLand, landPaint)
+      ..drawPath(middleLand, landPaint)
+      ..drawPath(rightLand, landPaint);
+
+    final foldPaint = Paint()
+      ..color = const Color(0xFFD4DFEC)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    canvas
+      ..drawLine(const Offset(54, 46), const Offset(54, 104), foldPaint)
+      ..drawLine(const Offset(97, 56), const Offset(98, 86), foldPaint)
+      ..drawLine(const Offset(143, 38), const Offset(145, 98), foldPaint)
+      ..drawPath(
+        map,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _FoldedVisitMapPainter oldDelegate) => false;
+}
+
+class _VisitSummaryMetric extends StatelessWidget {
+  const _VisitSummaryMetric({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.accent,
+    required this.onTap,
+    this.highlighted = false,
+  });
+
+  final String label;
+  final int value;
+  final IconData icon;
+  final Color accent;
+  final VoidCallback onTap;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            height: 91,
+            padding: const EdgeInsets.fromLTRB(12, 10, 10, 9),
+            decoration: BoxDecoration(
+              color: highlighted ? const Color(0xFFEAF2FF) : Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: highlighted
+                    ? const Color(0xFFD5E4FB)
+                    : const Color(0xFFE2E6EC),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                FtAppIcon(icon, color: accent, size: 24),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF202A3D),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  '$value',
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 20,
+                    height: .9,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _VisitViewToggle extends StatelessWidget {
+  const _VisitViewToggle({
+    required this.showMap,
+    required this.onChanged,
+  });
+
+  final bool showMap;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 54,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: const Color(0xFFE2E6EC)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _VisitViewSegment(
+                key: const ValueKey('visit_view_list'),
+                selected: !showMap,
+                icon: Icons.format_list_bulleted_rounded,
+                label: 'Visit List',
+                onTap: () => onChanged(false),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 7),
+              child: VerticalDivider(width: 1, color: Color(0xFFE2E6EC)),
+            ),
+            Expanded(
+              child: _VisitViewSegment(
+                key: const ValueKey('visit_view_map'),
+                selected: showMap,
+                icon: Icons.map_outlined,
+                label: 'Visit Map',
+                onTap: () => onChanged(true),
               ),
             ),
           ],
+        ),
+      );
+}
+
+class _VisitViewSegment extends StatelessWidget {
+  const _VisitViewSegment({
+    super.key,
+    required this.selected,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: selected ? const Color(0xFFEAF2FF) : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              FtAppIcon(
+                icon,
+                size: 20,
+                color: selected ? const Color(0xFF175CD3) : FtTheme.navy,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected ? const Color(0xFF175CD3) : FtTheme.navy,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _VisitFilterButton extends StatelessWidget {
+  const _VisitFilterButton({
+    required this.active,
+    required this.onPressed,
+  });
+
+  final bool active;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: const Color(0xFFEAF2FF),
+        borderRadius: BorderRadius.circular(15),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(15),
+          child: SizedBox(
+            width: 52,
+            height: 50,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                const FtAppIcon(
+                  Icons.filter_alt_outlined,
+                  color: FtTheme.emeraldDark,
+                  size: 25,
+                ),
+                if (active)
+                  Positioned(
+                    top: 8,
+                    right: 9,
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        color: FtTheme.emerald,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _VisitSectionHeading extends StatelessWidget {
+  const _VisitSectionHeading({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Text(
+        title,
+        style: const TextStyle(
+          color: Color(0xFF101A35),
+          fontSize: 18,
+          fontWeight: FontWeight.w900,
+          letterSpacing: -.3,
+        ),
+      );
+}
+
+class _ScheduledVisitCard extends StatelessWidget {
+  const _ScheduledVisitCard({
+    required this.schedule,
+    required this.onStart,
+    required this.onCancel,
+  });
+
+  final ScheduledVisitItem schedule;
+  final VoidCallback onStart;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.only(bottom: 10),
+        color: Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(19),
+          side: const BorderSide(color: Color(0xFFE4E8EF)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAF2FF),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: const FtAppIcon(
+                      Icons.storefront_outlined,
+                      color: FtTheme.emeraldDark,
+                      size: 23,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          schedule.distributorName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF101A35),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          schedule.locationName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF344054),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAF2FF),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'Upcoming',
+                      style: TextStyle(
+                        color: FtTheme.emeraldDark,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  const FtAppIcon(
+                    Icons.calendar_month_outlined,
+                    size: 16,
+                    color: Color(0xFF344054),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      _visitDateLabel(schedule.scheduledAt),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Color(0xFF202A3D),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const FtAppIcon(
+                    Icons.access_time_rounded,
+                    size: 16,
+                    color: Color(0xFF344054),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    _formatClock(schedule.scheduledAt),
+                    style: TextStyle(
+                      color: Color(0xFF202A3D),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              if (schedule.purpose.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Purpose · ${schedule.purpose}',
+                  style: const TextStyle(
+                    color: Color(0xFF475569),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: onCancel,
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFB91C1C),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 38),
+                    ),
+                    child: const Text('Cancel'),
+                  ),
+                  const Spacer(),
+                  OutlinedButton.icon(
+                    onPressed: onStart,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: FtTheme.emeraldDark,
+                      side: const BorderSide(color: FtTheme.emerald),
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    icon: const FtAppIcon(Icons.play_arrow_rounded, size: 18),
+                    label: const Text('Start Visit'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _VisitRecordCard extends StatelessWidget {
+  const _VisitRecordCard({
+    required this.visit,
+    required this.location,
+    required this.status,
+    required this.onOpen,
+    required this.onStart,
+    required this.onContinue,
+    required this.onCheckOut,
+  });
+
+  final VisitItem visit;
+  final String location;
+  final String status;
+  final VoidCallback onOpen;
+  final VoidCallback onStart;
+  final VoidCallback onContinue;
+  final VoidCallback onCheckOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final isUpcoming = status == 'upcoming';
+    final isActive = status == 'in_progress' && visit.isOpen;
+    final time = visit.checkOut == null
+        ? _formatClock(visit.checkIn)
+        : '${_formatClock(visit.checkIn)} – ${_formatClock(visit.checkOut!)}';
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(19),
+        side: const BorderSide(color: Color(0xFFE4E8EF)),
+      ),
+      child: InkWell(
+        onTap: onOpen,
+        borderRadius: BorderRadius.circular(19),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 11),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAF2FF),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: const FtAppIcon(
+                      Icons.storefront_outlined,
+                      color: FtTheme.emeraldDark,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          visit.distributorName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF101A35),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Row(
+                          children: [
+                            const FtAppIcon(
+                              Icons.location_on_outlined,
+                              color: Color(0xFF334155),
+                              size: 15,
+                            ),
+                            const SizedBox(width: 3),
+                            Expanded(
+                              child: Text(
+                                location,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Color(0xFF344054),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  _VisitStatusBadge(status: status),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const FtAppIcon(
+                    Icons.calendar_month_outlined,
+                    color: Color(0xFF344054),
+                    size: 17,
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      _visitDateLabel(visit.checkIn),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF202A3D),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: SizedBox(
+                      height: 20,
+                      child: VerticalDivider(
+                        width: 1,
+                        color: Color(0xFFD8DEE8),
+                      ),
+                    ),
+                  ),
+                  const FtAppIcon(
+                    Icons.access_time_rounded,
+                    color: Color(0xFF344054),
+                    size: 17,
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      time,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF202A3D),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (isUpcoming) ...[
+                    const SizedBox(width: 6),
+                    OutlinedButton.icon(
+                      onPressed: onStart,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: FtTheme.emeraldDark,
+                        side: const BorderSide(color: FtTheme.emerald),
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 9),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      icon: const FtAppIcon(Icons.play_arrow_rounded, size: 18),
+                      label: const Text('Start Visit'),
+                    ),
+                  ],
+                ],
+              ),
+              if (visit.remarks.trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const FtAppIcon(
+                      Icons.sticky_note_2_outlined,
+                      color: Color(0xFF475569),
+                      size: 17,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        visit.remarks.trim(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF344054),
+                          fontSize: 11,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              if (isActive) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(
+                    spacing: 6,
+                    children: [
+                      TextButton.icon(
+                        onPressed: onContinue,
+                        icon: const FtAppIcon(Icons.timer_outlined, size: 17),
+                        label: const Text('Continue'),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: onCheckOut,
+                        icon: const FtAppIcon(Icons.logout_rounded, size: 17),
+                        label: const Text('Check out'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-List<VisitItem> _previewVisitExamples() {
-  final now = DateTime.now();
-  final completedStart = DateTime(now.year, now.month, now.day, 9, 6);
-  final completedEnd = completedStart.add(const Duration(hours: 1, minutes: 6));
-  final upcomingStart = now.add(const Duration(hours: 1));
-  return [
-    VisitItem(
-      id: 'preview-completed',
-      distributorId: 'preview-customer-metro',
-      distributorName: 'Metro Retail',
-      attendanceId: 'preview-attendance',
-      checkIn: completedStart.toIso8601String(),
-      checkOut: completedEnd.toIso8601String(),
-      fromPlaceName: 'Indiranagar',
-      fromPlaceAddress: 'Indiranagar, Bengaluru',
-      fromPlaceLatitude: 12.9716,
-      fromPlaceLongitude: 77.5946,
-      toPlaceName: 'Metro Retail',
-      toPlaceAddress: '100 Feet Road, Bengaluru',
-      toPlaceLatitude: 12.9784,
-      toPlaceLongitude: 77.6408,
-      remarks: 'Preview visit · product walkthrough completed.',
-    ),
-    VisitItem(
-      id: 'preview-upcoming',
-      distributorId: 'preview-customer-nova',
-      distributorName: 'Nova Traders',
-      attendanceId: 'preview-attendance',
-      checkIn: upcomingStart.toIso8601String(),
-      fromPlaceName: 'Whitefield',
-      fromPlaceAddress: 'Whitefield, Bengaluru',
-      fromPlaceLatitude: 12.9698,
-      fromPlaceLongitude: 77.7499,
-      toPlaceName: 'Nova Traders',
-      toPlaceAddress: 'ITPL Main Road, Bengaluru',
-      toPlaceLatitude: 12.9865,
-      toPlaceLongitude: 77.7362,
-      remarks: 'Preview visit · scheduled customer meeting.',
-    ),
-  ];
+class _VisitStatusBadge extends StatelessWidget {
+  const _VisitStatusBadge({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, icon, color, background) = switch (status) {
+      'upcoming' => (
+          'Upcoming',
+          Icons.access_time_rounded,
+          FtTheme.emeraldDark,
+          const Color(0xFFEAF2FF),
+        ),
+      'in_progress' => (
+          'In progress',
+          Icons.play_circle_outline_rounded,
+          const Color(0xFFB45309),
+          const Color(0xFFFFF3D6),
+        ),
+      _ => (
+          'Completed',
+          Icons.check_circle_rounded,
+          FtTheme.emeraldDark,
+          const Color(0xFFEAF2FF),
+        ),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FtAppIcon(icon, size: 15, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 String _visitStatusFor(VisitItem visit) {
   final checkIn = DateTime.tryParse(visit.checkIn)?.toLocal();
-  if (visit.id == 'preview-upcoming' ||
-      (checkIn != null && checkIn.isAfter(DateTime.now()))) {
+  if (visit.checkOut == null &&
+      checkIn != null &&
+      checkIn.isAfter(DateTime.now())) {
     return 'upcoming';
   }
   if (visit.isOpen) return 'in_progress';
   return 'completed';
+}
+
+List<VisitItem> filterVisitsByStatus(
+  Iterable<VisitItem> visits, {
+  required String status,
+}) {
+  if (status == 'all') return visits.toList();
+  return visits.where((visit) => _visitStatusFor(visit) == status).toList();
 }
 
 String _visitStatusText(VisitItem visit) => switch (_visitStatusFor(visit)) {
@@ -2177,13 +4295,11 @@ class _VisitDetailsPage extends StatelessWidget {
   const _VisitDetailsPage({
     required this.visit,
     this.customer,
-    this.preview = false,
     this.onOpenProfile,
   });
 
   final VisitItem visit;
   final DistributorItem? customer;
-  final bool preview;
   final VoidCallback? onOpenProfile;
 
   @override
@@ -2226,7 +4342,7 @@ class _VisitDetailsPage extends StatelessWidget {
             to.longitude,
           );
     return Scaffold(
-      backgroundColor: FtTheme.slate50,
+      backgroundColor: FtTheme.canvas(context),
       appBar: AppBar(
         title: const Text('Visit details'),
         actions: [
@@ -2240,14 +4356,6 @@ class _VisitDetailsPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (preview)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 10),
-              child: FtStatusChip(
-                label: 'PREVIEW EXAMPLE · NOT SAVED',
-                ok: false,
-              ),
-            ),
           _ModuleSummary(
             icon: Icons.storefront_outlined,
             title: visit.distributorName,
@@ -2375,7 +4483,7 @@ class _VisitInfoLine extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 5),
         child: Row(
           children: [
-            Icon(icon, size: 15, color: const Color(0xFF64748B)),
+            FtAppIcon(icon, size: 15, color: const Color(0xFF64748B)),
             const SizedBox(width: 7),
             Expanded(
               child: Text(
@@ -2499,9 +4607,9 @@ class _LeavePageState extends State<LeavePage> {
       (total, item) => total + _leaveDaysUsed(item, DateTime.now()),
     );
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F6FF),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B4DB3),
+        backgroundColor: const Color(0xFF1768F2),
         foregroundColor: Colors.white,
         title: const _HrmPageBrandTitle(),
         actions: [
@@ -2532,7 +4640,7 @@ class _LeavePageState extends State<LeavePage> {
                           label: 'Total',
                           value: '—',
                           icon: Icons.calendar_month_rounded,
-                          color: Color(0xFF1454D1),
+                          color: Color(0xFF1768F2),
                           note: 'Not configured',
                         ),
                       ),
@@ -2552,7 +4660,7 @@ class _LeavePageState extends State<LeavePage> {
                           label: 'Used',
                           value: '$usedDays',
                           icon: Icons.check_circle_rounded,
-                          color: const Color(0xFF1454D1),
+                          color: const Color(0xFF1768F2),
                           note: 'Days',
                         ),
                       ),
@@ -2572,10 +4680,10 @@ class _LeavePageState extends State<LeavePage> {
                         );
                         if (ok == true) _load();
                       },
-                      icon: const Icon(Icons.calendar_month_rounded),
+                      icon: const FtAppIcon(Icons.calendar_month_rounded),
                       label: const Text('Apply for Leave'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF0B4DB3),
+                        backgroundColor: const Color(0xFF1768F2),
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(26),
@@ -2649,7 +4757,7 @@ class _LeaveSummaryCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: color, size: 20),
+            FtAppIcon(icon, color: color, size: 20),
             const SizedBox(height: 4),
             Text(
               value,
@@ -2716,7 +4824,7 @@ class _LeaveRequestCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 9),
         padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFDCE6FB)),
           boxShadow: const [
@@ -2736,9 +4844,9 @@ class _LeaveRequestCard extends StatelessWidget {
                 color: const Color(0xFFE8F0FF),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: const Icon(
+              child: const FtAppIcon(
                 Icons.event_available_rounded,
-                color: Color(0xFF1454D1),
+                color: Color(0xFF1768F2),
                 size: 21,
               ),
             ),
@@ -2781,7 +4889,7 @@ class _LeaveRequestCard extends StatelessWidget {
             const SizedBox(width: 7),
             _StatusPill(status: leave.status),
             const SizedBox(width: 2),
-            const Icon(
+            const FtAppIcon(
               Icons.chevron_right_rounded,
               color: Color(0xFF10214A),
               size: 20,
@@ -2816,15 +4924,15 @@ class _LeaveCalendarList extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0xFFDCE6FB)),
           ),
           child: Row(
             children: [
-              const Icon(
+              const FtAppIcon(
                 Icons.calendar_month_rounded,
-                color: Color(0xFF1454D1),
+                color: Color(0xFF1768F2),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -2868,16 +4976,16 @@ class _LeavePolicyCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFDCE6FB)),
         ),
-        child: const Column(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(Icons.policy_outlined, color: Color(0xFF1454D1)),
+                FtAppIcon(Icons.policy_outlined, color: Color(0xFF1768F2)),
                 SizedBox(width: 9),
                 Text(
                   'Leave Policy',
@@ -2915,7 +5023,7 @@ class _LeaveTabs extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: const Color(0xFFE2E9F8)),
         ),
@@ -2935,7 +5043,7 @@ class _LeaveTabs extends StatelessWidget {
                       border: Border(
                         bottom: BorderSide(
                           color: selected == tab
-                              ? const Color(0xFF1454D1)
+                              ? const Color(0xFF1768F2)
                               : Colors.transparent,
                           width: 2.5,
                         ),
@@ -2948,7 +5056,7 @@ class _LeaveTabs extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: selected == tab
-                            ? const Color(0xFF1454D1)
+                            ? const Color(0xFF1768F2)
                             : const Color(0xFF60708E),
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
@@ -2975,15 +5083,15 @@ class _HrmLeaveHero extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: const Color(0xFFDCE6FB)),
         ),
         child: Row(
           children: [
-            const Icon(
+            const FtAppIcon(
               Icons.beach_access_rounded,
-              color: Color(0xFF1454D1),
+              color: Color(0xFF1768F2),
               size: 42,
             ),
             const SizedBox(width: 13),
@@ -3011,7 +5119,7 @@ class _HrmLeaveHero extends StatelessWidget {
                   Text(
                     '$pending pending · $approved approved',
                     style: const TextStyle(
-                      color: Color(0xFF1454D1),
+                      color: Color(0xFF1768F2),
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                     ),
@@ -3031,7 +5139,7 @@ class _HrmPageBrandTitle extends StatelessWidget {
   Widget build(BuildContext context) => const Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.location_on_rounded, size: 28),
+          FtAppIcon(Icons.location_on_rounded, size: 28),
           SizedBox(width: 7),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3131,9 +5239,9 @@ class _WorkReportsPageState extends State<WorkReportsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F6FF),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1454D1),
+        backgroundColor: const Color(0xFF1768F2),
         foregroundColor: Colors.white,
         title: const Text(
           'Work Reports',
@@ -3157,11 +5265,11 @@ class _WorkReportsPageState extends State<WorkReportsPage> {
                       );
                       if (created == true) _load();
                     },
-                    icon: const Icon(Icons.add_rounded),
+                    icon: const FtAppIcon(Icons.add_rounded),
                     label: const Text('Create Report'),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(52),
-                      backgroundColor: const Color(0xFF1454D1),
+                      backgroundColor: const Color(0xFF1768F2),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
@@ -3174,9 +5282,9 @@ class _WorkReportsPageState extends State<WorkReportsPage> {
                   const SizedBox(height: 20),
                   const Row(
                     children: [
-                      Icon(
+                      FtAppIcon(
                         Icons.download_rounded,
-                        color: Color(0xFF1454D1),
+                        color: Color(0xFF1768F2),
                       ),
                       SizedBox(width: 8),
                       Text(
@@ -3211,9 +5319,9 @@ class _WorkReportsPageState extends State<WorkReportsPage> {
                           children: [
                             Row(
                               children: [
-                                const Icon(
+                                const FtAppIcon(
                                   Icons.description_rounded,
-                                  color: Color(0xFF1454D1),
+                                  color: Color(0xFF1768F2),
                                 ),
                                 const SizedBox(width: 9),
                                 Expanded(
@@ -3226,9 +5334,11 @@ class _WorkReportsPageState extends State<WorkReportsPage> {
                                 ),
                                 Text(
                                   _dateOnly(report.createdAt),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
-                                    color: FtTheme.slate700,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                                 ),
                               ],
@@ -3252,14 +5362,14 @@ class _WorkReportsPageState extends State<WorkReportsPage> {
                                         strokeWidth: 2,
                                       ),
                                     )
-                                  : const Icon(Icons.download_rounded),
+                                  : const FtAppIcon(Icons.download_rounded),
                               label: Text(
                                 _downloadingId == report.id
                                     ? 'Preparing…'
                                     : 'Download Report',
                               ),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFF1454D1),
+                                foregroundColor: const Color(0xFF1768F2),
                                 side: const BorderSide(
                                   color: Color(0xFFB8CEF8),
                                 ),
@@ -3294,7 +5404,7 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
   String? _error;
   String? _leaveError;
   bool _loading = true;
-  bool _showAllRecent = false;
+  String _viewMode = 'Month';
   late final DateTime _today;
   late DateTime _selectedMonth;
 
@@ -3350,6 +5460,55 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
     });
   }
 
+  void _changeMonth(int offset) {
+    final month = DateTime(_selectedMonth.year, _selectedMonth.month + offset);
+    if (month.isAfter(DateTime(_today.year, _today.month))) return;
+    setState(() => _selectedMonth = month);
+  }
+
+  Future<void> _exportAttendance() async {
+    final records = _items.where((item) {
+      final date = DateTime.tryParse(item.workDate);
+      return date != null &&
+          date.year == _selectedMonth.year &&
+          date.month == _selectedMonth.month;
+    });
+    final csv = StringBuffer('Date,Status,Check in,Check out\r\n');
+    for (final record in records) {
+      csv
+        ..write(
+          '${_reportCsvCell(record.workDate)},'
+          '${_reportCsvCell(record.status)},'
+          '${_reportCsvCell(record.checkIn ?? '')},'
+          '${_reportCsvCell(record.checkOut ?? '')}\r\n',
+        );
+    }
+    try {
+      final path = await FileSaver.instance.saveAs(
+        name: 'attendance-${_selectedMonth.year}-${_selectedMonth.month}',
+        bytes: Uint8List.fromList(utf8.encode(csv.toString())),
+        fileExtension: 'csv',
+        mimeType: MimeType.csv,
+        dialogTitle: 'Export attendance',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            path == null
+                ? 'Attendance export cancelled.'
+                : 'Attendance exported as CSV.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not export attendance: $error')),
+      );
+    }
+  }
+
   Set<String> _approvedLeaveDays(DateTime month) {
     final monthStart = DateTime(month.year, month.month, 1);
     final monthEnd = DateTime(month.year, month.month + 1, 0);
@@ -3398,60 +5557,149 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
       )
       ..removeAll(presentDays)
       ..removeAll(absentDays);
-    final workingDays =
-        presentDays.length + absentDays.length + leaveDays.length;
-    final attendanceRate =
-        workingDays == 0 ? 0.0 : presentDays.length * 100 / workingDays;
-    final recentItems =
-        _showAllRecent ? _items : _items.take(3).toList(growable: false);
+    final cutoffDay = _selectedMonth.year == _today.year &&
+            _selectedMonth.month == _today.month
+        ? _today.day
+        : DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0).day;
+    final dayOffDays = List.generate(cutoffDay, (index) {
+      final date =
+          DateTime(_selectedMonth.year, _selectedMonth.month, index + 1);
+      return date.weekday == DateTime.saturday ||
+          date.weekday == DateTime.sunday;
+    }).where((isDayOff) => isDayOff).length;
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F6FF),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B4DB3),
-        foregroundColor: Colors.white,
-        title: const _HrmPageBrandTitle(),
+        toolbarHeight: 70,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Colors.black,
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: FtAppIcon(
+            Icons.arrow_back_rounded,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE7F0FF),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: FtAppIcon(
+                Icons.calendar_month_rounded,
+                color: Theme.of(context).colorScheme.onSurface,
+                size: 23,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Attendance',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    'View and manage employee attendance',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Color(0xFF53627A),
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const NotificationsPage(),
+              ),
+            ),
+            icon: const FtAppIcon(Icons.notifications_none_rounded),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Export attendance',
+            onSelected: (value) {
+              if (value == 'csv') _exportAttendance();
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'csv',
+                child: Text('Export as CSV'),
+              ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  border: Border.all(color: const Color(0xFFB8CEF5)),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FtAppIcon(
+                      Icons.download_rounded,
+                      size: 17,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      'Export',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           if (widget.onOpenProfile != null)
             FtProfileMenuButton(
               displayName: FtSupabase.user?.email ?? 'Employee',
               onOpenProfile: widget.onOpenProfile!,
+              avatarBackgroundColor: const Color(0xFFE5F0FF),
+              avatarForegroundColor: const Color(0xFF1768F2),
+            )
+          else
+            const CircleAvatar(
+              radius: 19,
+              backgroundColor: Color(0xFFE5F0FF),
+              child: Text(
+                'E',
+                style: TextStyle(
+                  color: Color(0xFF1768F2),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
         ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        height: 66,
-        selectedIndex: 3,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.people_outline_rounded),
-            selectedIcon: Icon(Icons.people_rounded),
-            label: 'Leads',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.place_outlined),
-            selectedIcon: Icon(Icons.place_rounded),
-            label: 'Visits',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.access_time_rounded),
-            selectedIcon: Icon(Icons.access_time_filled_rounded),
-            label: 'HRM',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.grid_view_outlined),
-            selectedIcon: Icon(Icons.grid_view_rounded),
-            label: 'More',
-          ),
-        ],
-        onDestinationSelected: (index) {
-          if (index != 3) Navigator.of(context).maybePop();
-        },
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -3459,57 +5707,17 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
               onRefresh: _load,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
                 children: [
-                  _AttendanceMonthHeader(
+                  _AttendanceControls(
                     month: _selectedMonth,
+                    viewMode: _viewMode,
+                    onPreviousMonth: () => _changeMonth(-1),
                     onSelectMonth: _selectMonth,
+                    onViewModeChanged: (mode) =>
+                        setState(() => _viewMode = mode),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _AttendanceCountCard(
-                          label: 'Working Days',
-                          value: '$workingDays',
-                          icon: Icons.calendar_month_rounded,
-                          color: const Color(0xFF1454D1),
-                          background: const Color(0xFFE7F1FF),
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: _AttendanceCountCard(
-                          label: 'Present',
-                          value: '${presentDays.length}',
-                          icon: Icons.check_circle_rounded,
-                          color: const Color(0xFF159947),
-                          background: const Color(0xFFE9F7EE),
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: _AttendanceCountCard(
-                          label: 'Absent',
-                          value: '${absentDays.length}',
-                          icon: Icons.cancel_rounded,
-                          color: const Color(0xFFE66B13),
-                          background: const Color(0xFFFFF2E8),
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: _AttendanceCountCard(
-                          label: 'Leave',
-                          value: '${leaveDays.length}',
-                          icon: Icons.access_time_filled_rounded,
-                          color: const Color(0xFF7541CF),
-                          background: const Color(0xFFF1EAFF),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
                   if (_error != null)
                     _AttendanceLoadError(message: _error!, onRetry: _load),
                   if (_leaveError != null)
@@ -3518,29 +5726,20 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                           'Leave records could not be loaded: $_leaveError',
                       onRetry: _load,
                     ),
-                  _AttendanceMonthCalendar(
-                    month: _selectedMonth,
-                    today: _today,
-                    records: recordsByDate,
-                    leaveDays: leaveDays,
-                  ),
-                  const SizedBox(height: 12),
-                  _MonthlyAttendanceDetails(
-                    presentDays: presentDays.length,
-                    workingDays: workingDays,
-                    attendanceRate: attendanceRate,
-                    leaveDays: leaveDays.length,
-                  ),
-                  const SizedBox(height: 12),
-                  _RecentAttendanceHeader(
-                    showAll: _showAllRecent,
-                    onToggle: () =>
-                        setState(() => _showAllRecent = !_showAllRecent),
-                  ),
-                  const SizedBox(height: 6),
-                  if (_error != null)
-                    const SizedBox.shrink()
-                  else if (_items.isEmpty)
+                  if (_viewMode == 'Month')
+                    _AttendanceMonthCalendar(
+                      month: _selectedMonth,
+                      today: _today,
+                      records: recordsByDate,
+                      leaveDays: leaveDays,
+                    )
+                  else if (_viewMode == 'Week')
+                    _AttendanceWeekCalendar(
+                      today: _today,
+                      records: recordsByDate,
+                      leaveDays: leaveDays,
+                    )
+                  else if (monthRecords.isEmpty)
                     const _EmptyCard(
                       icon: Icons.event_busy_outlined,
                       title: 'No attendance records',
@@ -3548,18 +5747,390 @@ class _EmployeeAttendancePageState extends State<EmployeeAttendancePage> {
                           'Your saved attendance records will appear here.',
                     )
                   else
-                    ...recentItems.map(
+                    ...monthRecords.map(
                       (record) => _StandardAttendanceRecordCard(
                         record: record,
-                        isToday: record.workDate ==
-                            AttendanceRepository.todayWorkDate(),
+                        isToday: record.workDate == _workDateKey(_today),
                       ),
                     ),
+                  const SizedBox(height: 10),
+                  _AttendanceMonthSummary(
+                    present: presentDays.length,
+                    leave: leaveDays.length,
+                    absent: absentDays.length,
+                    dayOff: dayOffDays,
+                  ),
                 ],
               ),
             ),
     );
   }
+}
+
+class _AttendanceControls extends StatelessWidget {
+  const _AttendanceControls({
+    required this.month,
+    required this.viewMode,
+    required this.onPreviousMonth,
+    required this.onSelectMonth,
+    required this.onViewModeChanged,
+  });
+
+  final DateTime month;
+  final String viewMode;
+  final VoidCallback onPreviousMonth;
+  final VoidCallback onSelectMonth;
+  final ValueChanged<String> onViewModeChanged;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          SizedBox(
+            width: 30,
+            height: 36,
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Previous month',
+              onPressed: onPreviousMonth,
+              icon: const FtAppIcon(Icons.chevron_left_rounded, size: 22),
+              color: const Color(0xFF26334B),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Material(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(20),
+              child: InkWell(
+                onTap: onSelectMonth,
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFE2E9F3)),
+                  ),
+                  child: Row(
+                    children: [
+                      const FtAppIcon(
+                        Icons.calendar_today_rounded,
+                        color: Color(0xFF26334B),
+                        size: 16,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${_monthLabel(month.month)} ${month.year}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF1F2D45),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const FtAppIcon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: Color(0xFF26334B),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 7),
+          for (final mode in const ['Month', 'Week', 'List'])
+            Padding(
+              padding: const EdgeInsets.only(left: 2),
+              child: _AttendanceViewButton(
+                label: mode,
+                selected: viewMode == mode,
+                onTap: () => onViewModeChanged(mode),
+              ),
+            ),
+        ],
+      );
+}
+
+class _AttendanceViewButton extends StatelessWidget {
+  const _AttendanceViewButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: selected ? const Color(0xFF1768F2) : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? Colors.white : const Color(0xFF26334B),
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _AttendanceWeekCalendar extends StatelessWidget {
+  const _AttendanceWeekCalendar({
+    required this.today,
+    required this.records,
+    required this.leaveDays,
+  });
+
+  final DateTime today;
+  final Map<String, DailyAttendance> records;
+  final Set<String> leaveDays;
+
+  @override
+  Widget build(BuildContext context) {
+    final weekStart = today.subtract(Duration(days: today.weekday % 7));
+    const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: const Color(0xFFE0E9FA)),
+      ),
+      child: Row(
+        children: [
+          for (var index = 0; index < 7; index++)
+            Expanded(
+              child: _AttendanceWeekDay(
+                date: weekStart.add(Duration(days: index)),
+                weekday: weekdays[index],
+                today: today,
+                record:
+                    records[_workDateKey(weekStart.add(Duration(days: index)))],
+                isLeave: leaveDays.contains(
+                  _workDateKey(weekStart.add(Duration(days: index))),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AttendanceWeekDay extends StatelessWidget {
+  const _AttendanceWeekDay({
+    required this.date,
+    required this.weekday,
+    required this.today,
+    required this.record,
+    required this.isLeave,
+  });
+
+  final DateTime date;
+  final String weekday;
+  final DateTime today;
+  final DailyAttendance? record;
+  final bool isLeave;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = record?.status.toLowerCase();
+    final isToday = date.year == today.year &&
+        date.month == today.month &&
+        date.day == today.day;
+    final color = status == 'present'
+        ? const Color(0xFF199D76)
+        : status == 'absent'
+            ? const Color(0xFFD94A68)
+            : isLeave
+                ? const Color(0xFF9A5BE8)
+                : const Color(0xFF9AA8BC);
+    return Column(
+      children: [
+        Text(
+          weekday,
+          style: const TextStyle(fontSize: 9, color: Color(0xFF53627A)),
+        ),
+        const SizedBox(height: 4),
+        Container(
+          width: 30,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isToday ? const Color(0xFFE7F0FF) : Colors.transparent,
+            shape: BoxShape.circle,
+            border: isToday ? Border.all(color: const Color(0xFF1768F2)) : null,
+          ),
+          child: Text(
+            '${date.day}',
+            style: TextStyle(
+              color:
+                  isToday ? const Color(0xFF1768F2) : const Color(0xFF18243A),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+      ],
+    );
+  }
+}
+
+class _AttendanceMonthSummary extends StatelessWidget {
+  const _AttendanceMonthSummary({
+    required this.present,
+    required this.leave,
+    required this.absent,
+    required this.dayOff,
+  });
+
+  final int present;
+  final int leave;
+  final int absent;
+  final int dayOff;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 72,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE0E9FA)),
+        ),
+        child: Row(
+          children: [
+            const Expanded(
+              child: _AttendanceSummaryCell(
+                label: 'This Month',
+                icon: Icons.calendar_month_rounded,
+                value: null,
+                color: Color(0xFF1768F2),
+                selected: true,
+              ),
+            ),
+            Expanded(
+              child: _AttendanceSummaryCell(
+                label: 'Present',
+                value: '$present',
+                color: const Color(0xFF20A876),
+              ),
+            ),
+            Expanded(
+              child: _AttendanceSummaryCell(
+                label: 'Leave',
+                value: '$leave',
+                color: const Color(0xFF9A5BE8),
+              ),
+            ),
+            Expanded(
+              child: _AttendanceSummaryCell(
+                label: 'Absent',
+                value: '$absent',
+                color: const Color(0xFFD94A68),
+              ),
+            ),
+            Expanded(
+              child: _AttendanceSummaryCell(
+                label: 'Day Off',
+                value: '$dayOff',
+                color: const Color(0xFF9AA8BC),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _AttendanceSummaryCell extends StatelessWidget {
+  const _AttendanceSummaryCell({
+    required this.label,
+    required this.color,
+    this.value,
+    this.icon,
+    this.selected = false,
+  });
+
+  final String label;
+  final Color color;
+  final String? value;
+  final IconData? icon;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFEAF2FF) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null)
+              FtAppIcon(icon, size: 19, color: color)
+            else
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    value ?? '',
+                    style: const TextStyle(
+                      color: Color(0xFF121A35),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  color: selected ? const Color(0xFF17233A) : color,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 class _AttendanceMonthHeader extends StatelessWidget {
@@ -3575,7 +6146,7 @@ class _AttendanceMonthHeader extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: const Color(0xFFDCE6FB)),
         ),
@@ -3588,9 +6159,9 @@ class _AttendanceMonthHeader extends StatelessWidget {
                 color: const Color(0xFFE7F0FF),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: const Icon(
+              child: const FtAppIcon(
                 Icons.calendar_month_rounded,
-                color: Color(0xFF1454D1),
+                color: Color(0xFF1768F2),
                 size: 28,
               ),
             ),
@@ -3641,7 +6212,7 @@ class _AttendanceMonthHeader extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 3),
-                      const Icon(
+                      const FtAppIcon(
                         Icons.keyboard_arrow_down_rounded,
                         color: Color(0xFF173DB5),
                         size: 18,
@@ -3690,7 +6261,7 @@ class _AttendanceCountCard extends StatelessWidget {
                 color: Colors.white.withValues(alpha: .75),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: color, size: 22),
+              child: FtAppIcon(icon, color: color, size: 22),
             ),
             const SizedBox(height: 4),
             Text(
@@ -3730,16 +6301,16 @@ class _AttendanceMonthCalendar extends StatelessWidget {
   final Map<String, DailyAttendance> records;
   final Set<String> leaveDays;
 
-  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   @override
   Widget build(BuildContext context) {
-    final firstWeekday = DateTime(month.year, month.month, 1).weekday - 1;
+    final firstWeekday = DateTime(month.year, month.month, 1).weekday % 7;
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFE0E9FA)),
         boxShadow: const [
@@ -3761,7 +6332,7 @@ class _AttendanceMonthCalendar extends StatelessWidget {
                       weekday,
                       style: const TextStyle(
                         color: Color(0xFF10214A),
-                        fontSize: 11,
+                        fontSize: 9,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -3769,15 +6340,15 @@ class _AttendanceMonthCalendar extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             padding: EdgeInsets.zero,
-            itemCount: firstWeekday + daysInMonth,
+            itemCount: ((firstWeekday + daysInMonth + 6) ~/ 7) * 7,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 7,
-              childAspectRatio: .9,
+              childAspectRatio: 1.02,
             ),
             itemBuilder: (context, index) {
               if (index < firstWeekday) return const SizedBox.shrink();
@@ -3790,86 +6361,124 @@ class _AttendanceMonthCalendar extends StatelessWidget {
               final isToday = date.year == today.year &&
                   date.month == today.month &&
                   date.day == today.day;
-              final IconData? mark = status == 'present'
-                  ? Icons.check_circle_rounded
+              final isDayOff = date.weekday == DateTime.saturday ||
+                  date.weekday == DateTime.sunday;
+              final statusColor = status == 'present'
+                  ? const Color(0xFF20A876)
                   : status == 'absent'
-                      ? Icons.cancel_rounded
+                      ? const Color(0xFFD94A68)
                       : isLeave
-                          ? Icons.access_time_filled_rounded
-                          : null;
-              final markColor = status == 'present'
-                  ? const Color(0xFF14A85A)
+                          ? const Color(0xFF9A5BE8)
+                          : const Color(0xFF9AA8BC);
+              final statusLabel = status == 'present'
+                  ? 'Present'
                   : status == 'absent'
-                      ? const Color(0xFFF06B12)
-                      : const Color(0xFF7146D8);
-              return Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 29,
-                    height: 29,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
+                      ? 'Absent'
+                      : isLeave
+                          ? 'Leave'
+                          : isDayOff
+                              ? 'Day Off'
+                              : null;
+              return Padding(
+                padding: const EdgeInsets.all(2),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(4, 3, 3, 2),
+                  decoration: BoxDecoration(
+                    color: isToday
+                        ? const Color(0xFFF0F6FF)
+                        : status == 'present'
+                            ? const Color(0xFFFAFDFC)
+                            : status == 'absent'
+                                ? const Color(0xFFFFF8F9)
+                                : isLeave
+                                    ? const Color(0xFFFCFAFF)
+                                    : isDayOff
+                                        ? const Color(0xFFF5F7FA)
+                                        : Colors.white,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
                       color: isToday
-                          ? const Color(0xFF0756E8)
-                          : Colors.transparent,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text(
-                      '$day',
-                      style: TextStyle(
-                        color: isToday ? Colors.white : const Color(0xFF334B7A),
-                        fontSize: 12,
-                        fontWeight: isToday ? FontWeight.w900 : FontWeight.w600,
-                      ),
+                          ? const Color(0xFF1768F2)
+                          : const Color(0xFFE5EAF1),
+                      width: isToday ? 1.4 : 0.8,
                     ),
                   ),
-                  const SizedBox(height: 1),
-                  if (mark != null)
-                    Icon(mark, color: markColor, size: 20)
-                  else
-                    const SizedBox(height: 20),
-                ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '$day',
+                        style: TextStyle(
+                          color: isToday
+                              ? const Color(0xFF1768F2)
+                              : const Color(0xFF18243A),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (statusLabel != null) ...[
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Container(
+                              width: 5,
+                              height: 5,
+                              decoration: BoxDecoration(
+                                color: statusColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Expanded(
+                              child: Text(
+                                statusLabel,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.clip,
+                                style: TextStyle(
+                                  color: status == 'present'
+                                      ? const Color(0xFF26334B)
+                                      : statusColor,
+                                  fontSize: 7,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (status == 'present' &&
+                          _attendanceDurationLabel(record!) != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            _attendanceDurationLabel(record!)!,
+                            maxLines: 1,
+                            style: const TextStyle(
+                              color: Color(0xFF60708A),
+                              fontSize: 7,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               );
             },
-          ),
-          const SizedBox(height: 7),
-          const Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 13,
-            runSpacing: 6,
-            children: [
-              _AttendanceLegend(
-                color: Color(0xFF14A85A),
-                icon: Icons.check_circle_rounded,
-                label: 'Present',
-              ),
-              _AttendanceLegend(
-                color: Color(0xFFF06B12),
-                icon: Icons.cancel_rounded,
-                label: 'Absent',
-              ),
-              _AttendanceLegend(
-                color: Color(0xFF7146D8),
-                icon: Icons.access_time_filled_rounded,
-                label: 'Leave',
-              ),
-              _AttendanceLegend(
-                color: Color(0xFF0756E8),
-                icon: Icons.circle,
-                label: 'Today',
-              ),
-              _AttendanceLegend(
-                color: Color(0xFFB8C6E2),
-                icon: Icons.circle,
-                label: 'Holiday / no record',
-              ),
-            ],
           ),
         ],
       ),
     );
   }
+}
+
+String? _attendanceDurationLabel(DailyAttendance record) {
+  final checkIn = DateTime.tryParse(record.checkIn ?? '');
+  final checkOut = DateTime.tryParse(record.checkOut ?? '');
+  if (checkIn == null || checkOut == null) return null;
+  final minutes = checkOut.difference(checkIn).inMinutes;
+  if (minutes <= 0) return null;
+  return '${(minutes / 60).toStringAsFixed(1)}h';
 }
 
 class _AttendanceLegend extends StatelessWidget {
@@ -3887,7 +6496,7 @@ class _AttendanceLegend extends StatelessWidget {
   Widget build(BuildContext context) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: color),
+          FtAppIcon(icon, size: 13, color: color),
           const SizedBox(width: 4),
           Text(
             label,
@@ -3917,7 +6526,7 @@ class _MonthlyAttendanceDetails extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.fromLTRB(13, 13, 13, 15),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: const Color(0xFFE0E9FA)),
         ),
@@ -3925,7 +6534,7 @@ class _MonthlyAttendanceDetails extends StatelessWidget {
           children: [
             const Row(
               children: [
-                Icon(Icons.schedule_rounded, color: Color(0xFF0756E8)),
+                FtAppIcon(Icons.schedule_rounded, color: Color(0xFF0756E8)),
                 SizedBox(width: 8),
                 Text(
                   "This Month's Details",
@@ -4020,7 +6629,7 @@ class _RecentAttendanceHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
         children: [
-          const Icon(
+          const FtAppIcon(
             Icons.event_note_rounded,
             color: Color(0xFF0756E8),
             size: 21,
@@ -4039,13 +6648,13 @@ class _RecentAttendanceHeader extends StatelessWidget {
           TextButton.icon(
             onPressed: onToggle,
             iconAlignment: IconAlignment.end,
-            icon: Icon(
+            icon: FtAppIcon(
               showAll ? Icons.keyboard_arrow_up_rounded : Icons.arrow_forward,
               size: 16,
             ),
             label: Text(showAll ? 'Show Less' : 'View All'),
             style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFF1454D1),
+              foregroundColor: const Color(0xFF1768F2),
               backgroundColor: const Color(0xFFE7F0FF),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               visualDensity: VisualDensity.compact,
@@ -4090,8 +6699,8 @@ class _StandardAttendanceRecordCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 1),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
         border: Border(
           bottom: BorderSide(color: Color(0xFFE3EAF8)),
         ),
@@ -4313,9 +6922,9 @@ class _AttendanceHistoryPageState extends State<AttendanceHistoryPage> {
     final weekTitle =
         _weekContainsDate(_today, weekStart) ? 'This Week' : 'Week';
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F6FF),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B4DB3),
+        backgroundColor: const Color(0xFF1768F2),
         foregroundColor: Colors.white,
         title: const _HrmPageBrandTitle(),
         actions: [
@@ -4405,8 +7014,10 @@ class _AttendanceHistoryPageState extends State<AttendanceHistoryPage> {
                                       children: [
                                         Text(
                                           _weekdayLabel(date.weekday),
-                                          style: const TextStyle(
-                                            color: FtTheme.slate700,
+                                          style: TextStyle(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
                                             fontSize: 10,
                                             fontWeight: FontWeight.w700,
                                           ),
@@ -4421,7 +7032,7 @@ class _AttendanceHistoryPageState extends State<AttendanceHistoryPage> {
                                             fontSize: 16,
                                           ),
                                         ),
-                                        Icon(
+                                        FtAppIcon(
                                           record?.isPresent == true
                                               ? Icons.check_circle_rounded
                                               : Icons.circle_outlined,
@@ -4445,7 +7056,7 @@ class _AttendanceHistoryPageState extends State<AttendanceHistoryPage> {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: Theme.of(context).colorScheme.surface,
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(color: const Color(0xFFDCE6FB)),
                     ),
@@ -4505,16 +7116,16 @@ class _AttendanceHistoryPageState extends State<AttendanceHistoryPage> {
                                     duration: const Duration(milliseconds: 220),
                                     curve: Curves.easeOut,
                                   ),
-                          icon: const Icon(Icons.chevron_left_rounded),
+                          icon: const FtAppIcon(Icons.chevron_left_rounded),
                         ),
                         Expanded(
                           child: Text(
                             '${_monthLabel(_selectedDate.month)} ${_selectedDate.year}',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
-                              color: FtTheme.slate900,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                         ),
@@ -4526,7 +7137,7 @@ class _AttendanceHistoryPageState extends State<AttendanceHistoryPage> {
                                     duration: const Duration(milliseconds: 220),
                                     curve: Curves.easeOut,
                                   ),
-                          icon: const Icon(Icons.chevron_right_rounded),
+                          icon: const FtAppIcon(Icons.chevron_right_rounded),
                         ),
                       ],
                     ),
@@ -4575,10 +7186,12 @@ class _AttendanceHistoryPageState extends State<AttendanceHistoryPage> {
                         ),
                       ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       'Daily times and working hours are shown from saved attendance records.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: FtTheme.slate700, fontSize: 12),
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 12),
                     ),
                   ],
                 ],
@@ -4643,12 +7256,12 @@ class _TodayAttendanceCard extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(
+                child: const FtAppIcon(
                   Icons.access_time_filled_rounded,
-                  color: Color(0xFF1454D1),
+                  color: Color(0xFF1768F2),
                 ),
               ),
               const SizedBox(width: 11),
@@ -4743,13 +7356,13 @@ class _AttendanceMetric extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(13),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 15, color: const Color(0xFF1454D1)),
+            FtAppIcon(icon, size: 15, color: const Color(0xFF1768F2)),
             const SizedBox(height: 5),
             Text(
               label,
@@ -4865,8 +7478,8 @@ class _AttendanceDayDetails extends StatelessWidget {
         children: [
           Text(
             _dateOnly(dateKey),
-            style: const TextStyle(
-              color: FtTheme.slate900,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
               fontSize: 16,
               fontWeight: FontWeight.w800,
             ),
@@ -4925,8 +7538,8 @@ class _AttendanceDayDetails extends StatelessWidget {
                     Text(
                       '${visit.fromPlaceName.trim().isEmpty ? 'Starting location' : visit.fromPlaceName.trim()} '
                       '→ ${visit.toPlaceName.trim().isEmpty ? visit.distributorName : visit.toPlaceName.trim()}',
-                      style: const TextStyle(
-                        color: FtTheme.slate700,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 12,
                       ),
                     ),
@@ -4967,7 +7580,7 @@ class _CalendarError extends StatelessWidget {
             Text(message, textAlign: TextAlign.center),
             TextButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
+              icon: const FtAppIcon(Icons.refresh),
               label: const Text('Retry'),
             ),
           ],
@@ -5178,14 +7791,12 @@ class _ModuleSummary extends StatelessWidget {
   Widget build(BuildContext context) => FtCard(
         child: Row(
           children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: .1),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(icon, color: color, size: 25),
+            FtIconSurface(
+              icon: icon,
+              size: 46,
+              iconSize: 23,
+              color: color,
+              background: color.withValues(alpha: .12),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -5194,18 +7805,20 @@ class _ModuleSummary extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: FtTheme.slate900,
-                          fontWeight: FontWeight.w800,
-                        ),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     subtitle,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.copyWith(color: FtTheme.slate700),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12.5,
+                      height: 1.35,
+                    ),
                   ),
                 ],
               ),
@@ -5221,28 +7834,32 @@ class _ErrorCard extends StatelessWidget {
   final String message;
 
   @override
-  Widget build(BuildContext context) => Card(
-        color: const Color(0xFFFFF7ED),
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(FtTheme.cardRadius),
-          side: const BorderSide(color: Color(0xFFFED7AA)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.error_outline, color: Color(0xFFC2410C)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  message,
-                  style: const TextStyle(color: Color(0xFF9A3412)),
+  Widget build(BuildContext context) => FtCard(
+        accentColor: FtTheme.danger,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const FtIconSurface(
+              icon: Icons.error_outline_rounded,
+              size: 38,
+              iconSize: 19,
+              radius: 12,
+              color: FtTheme.danger,
+              background: FtTheme.dangerSoft,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                message,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
 }
@@ -5260,37 +7877,11 @@ class _EmptyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FtCard(
-        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
-        child: Column(
-          children: [
-            Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                color: FtTheme.emeraldSoft,
-                borderRadius: BorderRadius.circular(FtTheme.cardRadius),
-              ),
-              child: Icon(icon, size: 29, color: FtTheme.emeraldDark),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: FtTheme.slate900,
-                    fontWeight: FontWeight.w800,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(color: FtTheme.slate700, height: 1.4),
-            ),
-          ],
+        padding: EdgeInsets.zero,
+        child: FtEmptyState(
+          icon: icon,
+          title: title,
+          message: message,
         ),
       );
 }
@@ -5303,34 +7894,16 @@ class _StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalized = status.toLowerCase();
-    final color = switch (normalized) {
-      'approved' || 'accepted' || 'completed' => const Color(0xFF15803D),
-      'rejected' => const Color(0xFFB91C1C),
-      'open' ||
-      'pending' ||
-      'in_progress' ||
-      'upcoming' =>
-        const Color(0xFFB45309),
-      'sent' => const Color(0xFF1D4ED8),
-      _ => const Color(0xFF6B7280),
+    final tone = switch (normalized) {
+      'approved' || 'accepted' || 'completed' => FtBadgeTone.success,
+      'rejected' => FtBadgeTone.danger,
+      'open' || 'pending' || 'in_progress' || 'upcoming' => FtBadgeTone.warning,
+      'sent' => FtBadgeTone.info,
+      _ => FtBadgeTone.neutral,
     };
     final label =
         normalized == 'in_progress' ? 'In progress' : _titleCase(normalized);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
+    return FtBadge(label: label, tone: tone, dense: true);
   }
 }
 
@@ -5342,7 +7915,7 @@ class _DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -5350,14 +7923,24 @@ class _DetailRow extends StatelessWidget {
               width: MediaQuery.sizeOf(context).width < 380 ? 88 : 108,
               child: Text(
                 label,
-                style: const TextStyle(
-                  color: FtTheme.slate700,
-                  fontSize: 13,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-            Expanded(child: Text(value)),
+            Expanded(
+              child: Text(
+                value,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.35,
+                ),
+              ),
+            ),
           ],
         ),
       );
@@ -5459,6 +8042,15 @@ String _formatClock(String value) {
   final minute = local.minute.toString().padLeft(2, '0');
   final period = local.hour < 12 ? 'AM' : 'PM';
   return '$hour:$minute $period';
+}
+
+String _visitDateLabel(String value) {
+  final parsed = DateTime.tryParse(value);
+  if (parsed == null) return value;
+  final local = parsed.toLocal();
+  final month = _monthLabel(local.month);
+  return '${_weekdayLabel(local.weekday)}, ${month.substring(0, 3)} '
+      '${local.day}, ${local.year}';
 }
 
 String _visitDuration(String start, String end) {

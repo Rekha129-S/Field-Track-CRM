@@ -132,18 +132,18 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
   Widget build(BuildContext context) {
     final customer = widget.customer;
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F6FF),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B4DB3),
+        backgroundColor: const Color(0xFF1768F2),
         foregroundColor: Colors.white,
         leading: IconButton(
           onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const FtAppIcon(Icons.arrow_back_rounded),
         ),
         title: const Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.location_on_rounded, size: 31),
+            FtAppIcon(Icons.location_on_rounded, size: 31),
             SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,14 +169,16 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
         selectedIndex: 2,
         onDestinationSelected: _navigate,
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
           NavigationDestination(
-              icon: Icon(Icons.groups_outlined), label: 'Leads'),
+              icon: FtAppIcon(Icons.home_outlined), label: 'Home'),
           NavigationDestination(
-              icon: Icon(Icons.location_on_outlined), label: 'Visits'),
+              icon: FtAppIcon(Icons.groups_outlined), label: 'Leads'),
           NavigationDestination(
-              icon: Icon(Icons.handshake_outlined), label: 'Deals'),
-          NavigationDestination(icon: Icon(Icons.menu_rounded), label: 'More'),
+              icon: FtAppIcon(Icons.location_on_outlined), label: 'Visits'),
+          NavigationDestination(
+              icon: FtAppIcon(Icons.handshake_outlined), label: 'Deals'),
+          NavigationDestination(
+              icon: FtAppIcon(Icons.menu_rounded), label: 'More'),
         ],
       ),
       body: Center(
@@ -188,7 +190,7 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 18),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: const Color(0xFFDDE6F4)),
                 ),
@@ -198,7 +200,7 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                       radius: 23,
                       backgroundColor: Color(0xFF12A478),
                       foregroundColor: Colors.white,
-                      child: Icon(Icons.check_rounded, size: 34),
+                      child: FtAppIcon(Icons.check_rounded, size: 34),
                     ),
                     const SizedBox(height: 8),
                     const Text(
@@ -224,7 +226,7 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Column(
@@ -232,8 +234,8 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                   children: [
                     const Row(
                       children: [
-                        Icon(Icons.description_rounded,
-                            color: Color(0xFF1454D1)),
+                        FtAppIcon(Icons.description_rounded,
+                            color: Color(0xFF1768F2)),
                         SizedBox(width: 8),
                         Text(
                           'Visit Summary',
@@ -247,7 +249,7 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                         Text(
                           'View Details',
                           style: TextStyle(
-                            color: Color(0xFF1454D1),
+                            color: Color(0xFF1768F2),
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -260,13 +262,13 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                           icon: Icons.business_rounded,
                           title: 'Client',
                           value: customer?.name ?? widget.visit.distributorName,
-                          color: const Color(0xFF1454D1),
+                          color: const Color(0xFF1768F2),
                         ),
                         _SummaryItem(
                           icon: Icons.schedule_rounded,
                           title: 'Duration',
                           value: _durationLabel,
-                          color: const Color(0xFF1454D1),
+                          color: const Color(0xFF1768F2),
                         ),
                         const _SummaryItem(
                           icon: Icons.location_on_rounded,
@@ -278,7 +280,7 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                           icon: Icons.calendar_month_rounded,
                           title: 'Visit Time',
                           value: _visitTimeLabel,
-                          color: const Color(0xFF1454D1),
+                          color: const Color(0xFF1768F2),
                         ),
                       ],
                     ),
@@ -289,7 +291,7 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Column(
@@ -297,7 +299,8 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                   children: [
                     const Row(
                       children: [
-                        Icon(Icons.handshake_rounded, color: Color(0xFF1454D1)),
+                        FtAppIcon(Icons.handshake_rounded,
+                            color: Color(0xFF1768F2)),
                         SizedBox(width: 8),
                         Text(
                           'Meeting Outcome',
@@ -323,7 +326,7 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                             label: Text(outcome),
                             selected: _outcome == outcome,
                             selectedColor: outcome == 'Successful'
-                                ? const Color(0xFF1454D1)
+                                ? const Color(0xFF1768F2)
                                 : const Color(0xFFDDEBFF),
                             labelStyle: TextStyle(
                               color:
@@ -340,8 +343,8 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                     const SizedBox(height: 12),
                     const Row(
                       children: [
-                        Icon(Icons.description_outlined,
-                            color: Color(0xFF1454D1)),
+                        FtAppIcon(Icons.description_outlined,
+                            color: Color(0xFF1768F2)),
                         SizedBox(width: 8),
                         Text(
                           'Remarks',
@@ -371,7 +374,7 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Column(
@@ -379,8 +382,8 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                   children: [
                     const Row(
                       children: [
-                        Icon(Icons.photo_library_outlined,
-                            color: Color(0xFF1454D1)),
+                        FtAppIcon(Icons.photo_library_outlined,
+                            color: Color(0xFF1768F2)),
                         SizedBox(width: 8),
                         Text(
                           'Add Photos (Optional)',
@@ -393,7 +396,7 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                         Text(
                           '+ Add',
                           style: TextStyle(
-                            color: Color(0xFF1454D1),
+                            color: Color(0xFF1768F2),
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -402,7 +405,7 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
                       onPressed: _submitting ? null : _addPhoto,
-                      icon: const Icon(Icons.add_a_photo_outlined),
+                      icon: const FtAppIcon(Icons.add_a_photo_outlined),
                       label: const Text('Add photo'),
                     ),
                     if (_photoPaths.isNotEmpty) ...[
@@ -422,9 +425,9 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   alignment: Alignment.center,
-                                  child: const Icon(
+                                  child: const FtAppIcon(
                                     Icons.image_rounded,
-                                    color: Color(0xFF1454D1),
+                                    color: Color(0xFF1768F2),
                                     size: 38,
                                   ),
                                 ),
@@ -433,10 +436,11 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                                   top: 2,
                                   child: InkWell(
                                     onTap: () => _removePhoto(path),
-                                    child: const CircleAvatar(
+                                    child: CircleAvatar(
                                       radius: 12,
-                                      backgroundColor: Colors.white,
-                                      child: Icon(
+                                      backgroundColor:
+                                          Theme.of(context).colorScheme.surface,
+                                      child: FtAppIcon(
                                         Icons.close_rounded,
                                         size: 16,
                                         color: Color(0xFFCF123C),
@@ -472,10 +476,10 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
                             color: Colors.white,
                           ),
                         )
-                      : const Icon(Icons.check_rounded),
+                      : const FtAppIcon(Icons.check_rounded),
                   label: Text(_submitting ? 'Submitting…' : 'Submit Visit'),
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF1454D1),
+                    backgroundColor: const Color(0xFF1768F2),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -485,7 +489,7 @@ class _VisitCompletionPageState extends State<VisitCompletionPage> {
               const SizedBox(height: 10),
               TextButton.icon(
                 onPressed: () => _navigate(0),
-                icon: const Icon(Icons.home_rounded),
+                icon: const FtAppIcon(Icons.home_rounded),
                 label: const Text('Back to Dashboard'),
               ),
             ],
@@ -528,7 +532,7 @@ class _SummaryItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
         children: [
-          Icon(icon, color: color, size: 28),
+          FtAppIcon(icon, color: color, size: 28),
           const SizedBox(width: 8),
           Expanded(
             child: Column(

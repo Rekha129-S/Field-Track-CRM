@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:ft_supabase/ft_supabase.dart';
 import 'package:ft_ui/ft_ui.dart';
+
+import '../localization/employee_strings.dart';
 
 /// Shared horizontal module chip + compact face action strip for a cohesive app shell.
 class ModuleChip {
@@ -34,11 +37,11 @@ class HorizontalModulesBar extends StatelessWidget {
         itemBuilder: (context, i) {
           final m = modules[i];
           return ActionChip(
-            avatar: Icon(m.icon, size: 18, color: FtTheme.emeraldDark),
+            avatar: FtAppIcon(m.icon, size: 18, color: FtTheme.emeraldDark),
             label: Text(m.label),
             onPressed: m.onTap,
-            backgroundColor: Colors.white,
-            side: const BorderSide(color: FtTheme.border),
+            backgroundColor: FtTheme.surface(context),
+            side: BorderSide(color: FtTheme.outline(context)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(999),
             ),
@@ -54,46 +57,57 @@ class FieldTrackMainNavigationBar extends StatelessWidget {
     super.key,
     required this.selectedIndex,
     required this.onDestinationSelected,
+    this.indicatorColor,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+  final Color? indicatorColor;
 
   @override
-  Widget build(BuildContext context) => NavigationBar(
-        height: 66,
-        selectedIndex: selectedIndex,
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFE2EAFF),
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        onDestinationSelected: onDestinationSelected,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.people_outline_rounded),
-            selectedIcon: Icon(Icons.people_rounded),
-            label: 'Leads',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.place_outlined),
-            selectedIcon: Icon(Icons.place_rounded),
-            label: 'Visits',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.handshake_outlined),
-            selectedIcon: Icon(Icons.handshake_rounded),
-            label: 'Deals',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.grid_view_outlined),
-            selectedIcon: Icon(Icons.grid_view_rounded),
-            label: 'More',
-          ),
-        ],
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: FtTheme.surface(context),
+          border: Border(top: BorderSide(color: FtTheme.outline(context))),
+        ),
+        child: NavigationBar(
+          height: 68,
+          selectedIndex: selectedIndex,
+          backgroundColor: FtTheme.surface(context),
+          indicatorColor: indicatorColor ??
+              (FtTheme.isDark(context)
+                  ? const Color(0xFF263B5B)
+                  : FtTheme.emeraldSoft),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          onDestinationSelected: onDestinationSelected,
+          destinations: [
+            NavigationDestination(
+              icon: FtAppIcon(Icons.home_outlined),
+              selectedIcon: FtAppIcon(Icons.home_rounded),
+              label: employeeText(context, 'Home'),
+            ),
+            NavigationDestination(
+              icon: FtAppIcon(Icons.people_outline_rounded),
+              selectedIcon: FtAppIcon(Icons.people_rounded),
+              label: employeeText(context, 'Leads'),
+            ),
+            NavigationDestination(
+              icon: FtAppIcon(Icons.place_outlined),
+              selectedIcon: FtAppIcon(Icons.place_rounded),
+              label: employeeText(context, 'Visits'),
+            ),
+            NavigationDestination(
+              icon: FtAppIcon(Icons.handshake_outlined),
+              selectedIcon: FtAppIcon(Icons.handshake_rounded),
+              label: employeeText(context, 'Deals'),
+            ),
+            NavigationDestination(
+              icon: FtAppIcon(Icons.grid_view_outlined),
+              selectedIcon: FtAppIcon(Icons.grid_view_rounded),
+              label: employeeText(context, 'More'),
+            ),
+          ],
+        ),
       );
 }
 
@@ -112,14 +126,16 @@ class MoreModulesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: FtTheme.slate50,
+      backgroundColor: FtTheme.canvas(context),
       appBar: AppBar(
-        title: const Text('Explore FieldTrack'),
+        title: Text(employeeText(context, 'Explore')),
         actions: [
           if (onOpenProfile != null)
             FtProfileMenuButton(
-              displayName: 'Employee',
+              displayName: FtSupabase.user?.email ?? 'Employee',
               onOpenProfile: onOpenProfile!,
+              avatarBackgroundColor: const Color(0xFF1768F2),
+              avatarForegroundColor: Colors.white,
             ),
         ],
       ),
@@ -156,7 +172,7 @@ class MoreModulesBottomSheet extends StatelessWidget {
     final size = MediaQuery.sizeOf(context);
     final columns = _moreModuleColumns(size.width);
     final rows = (modules.length + columns - 1) ~/ columns;
-    final gridHeight = rows == 0 ? 0 : rows * 124 + (rows - 1) * 12 + 36;
+    final gridHeight = rows == 0 ? 0 : rows * 100 + (rows - 1) * 10 + 36;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final desiredHeight = 92 + gridHeight + bottomInset;
     final maxHeight = size.height * 0.88;
@@ -165,7 +181,7 @@ class MoreModulesBottomSheet extends StatelessWidget {
     return SizedBox(
       height: sheetHeight,
       child: Material(
-        color: Colors.white,
+        color: FtTheme.surface(context),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         clipBehavior: Clip.antiAlias,
         child: SafeArea(
@@ -188,14 +204,14 @@ class MoreModulesBottomSheet extends StatelessWidget {
                     IconButton(
                       tooltip: 'Close modules',
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      color: FtTheme.slate700,
+                      icon: const FtAppIcon(Icons.arrow_back_rounded),
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Explore FieldTrack',
                         style: TextStyle(
-                          color: FtTheme.slate900,
+                          color: FtTheme.primaryText(context),
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
                         ),
@@ -203,8 +219,10 @@ class MoreModulesBottomSheet extends StatelessWidget {
                     ),
                     if (onOpenProfile != null)
                       FtProfileMenuButton(
-                        displayName: 'Employee',
+                        displayName: FtSupabase.user?.email ?? 'Employee',
                         onOpenProfile: onOpenProfile!,
+                        avatarBackgroundColor: const Color(0xFF1768F2),
+                        avatarForegroundColor: Colors.white,
                       ),
                   ],
                 ),
@@ -236,13 +254,13 @@ class _MoreModuleGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) => GridView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 20),
           itemCount: modules.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: _moreModuleColumns(constraints.maxWidth),
-            mainAxisExtent: 124,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
+            mainAxisExtent: 100,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
           ),
           itemBuilder: (context, index) {
             final module = modules[index];
@@ -254,51 +272,29 @@ class _MoreModuleGrid extends StatelessWidget {
                     onSelect == null ? module.onTap : () => onSelect!(module),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 12,
+                    horizontal: 6,
+                    vertical: 8,
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: FtTheme.emeraldSoft,
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        child: Icon(
-                          module.icon,
-                          color: FtTheme.emeraldDark,
-                          size: 23,
-                        ),
+                      FtIconSurface(
+                        icon: module.icon,
+                        size: 36,
+                        iconSize: 18,
                       ),
-                      const SizedBox(height: 7),
+                      const SizedBox(height: 4),
                       Text(
                         module.label,
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                              color: FtTheme.slate900,
+                              color: FtTheme.primaryText(context),
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
                       ),
-                      if (module.detail != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          module.detail!,
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: FtTheme.slate700,
-                                    fontSize: 10,
-                                  ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -323,10 +319,8 @@ class FaceActionStrip extends StatelessWidget {
     required this.statusLabel,
     required this.statusOk,
     required this.subtitle,
-    required this.onRegister,
     required this.onCheckIn,
     required this.onCheckOut,
-    this.registerLabel,
     this.statusAvailable = true,
     this.onRetry,
     this.compact = false,
@@ -337,10 +331,8 @@ class FaceActionStrip extends StatelessWidget {
   final String statusLabel;
   final bool statusOk;
   final String subtitle;
-  final VoidCallback? onRegister;
   final VoidCallback? onCheckIn;
   final VoidCallback? onCheckOut;
-  final String? registerLabel;
   final bool statusAvailable;
   final VoidCallback? onRetry;
   final bool compact;
@@ -353,14 +345,14 @@ class FaceActionStrip extends StatelessWidget {
         button = OutlinedButton.icon(
           onPressed: onCheckOut,
           icon: const Icon(Icons.logout_rounded, size: 16),
-          label: const Text('Check Out'),
+          label: Text(employeeText(context, 'Check Out')),
           style: OutlinedButton.styleFrom(
             foregroundColor: FtTheme.emeraldDark,
             backgroundColor: const Color(0xFFEAF3FF),
             side: BorderSide.none,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             textStyle: const TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -368,21 +360,38 @@ class FaceActionStrip extends StatelessWidget {
       } else if (!statusAvailable) {
         button = OutlinedButton(
           onPressed: onRetry,
-          child: const Text('Retry'),
+          child: Text(employeeText(context, 'Retry')),
         );
       } else if (enrolled) {
-        button = FilledButton(
+        button = FilledButton.icon(
           onPressed: onCheckIn,
-          child: const Text('Check In'),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF168DF4),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            textStyle: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          icon: const Icon(Icons.center_focus_strong_rounded, size: 18),
+          label: Text(employeeText(context, 'Check In')),
         );
       } else {
-        button = FilledButton(
-          onPressed: onRegister,
-          child: const Text('Register'),
+        button = Center(
+          child: Text(
+            employeeText(context, 'Admin setup required'),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         );
       }
       return SizedBox(
-        width: 104,
+        width: 112,
         height: 48,
         child: button,
       );
@@ -394,7 +403,7 @@ class FaceActionStrip extends StatelessWidget {
         Row(
           children: [
             Text(
-              'Attendance today',
+              employeeText(context, 'Attendance today'),
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
@@ -422,14 +431,17 @@ class FaceActionStrip extends StatelessWidget {
                   style: FilledButton.styleFrom(
                     backgroundColor: FtTheme.success,
                   ),
-                  child: Text(checkedIn ? 'Checked in' : 'Check in'),
+                  child: Text(employeeText(
+                    context,
+                    checkedIn ? 'Checked in' : 'Check in',
+                  )),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: OutlinedButton(
                   onPressed: onCheckOut,
-                  child: const Text('Check out'),
+                  child: Text(employeeText(context, 'Check out')),
                 ),
               ),
             ],
@@ -437,12 +449,16 @@ class FaceActionStrip extends StatelessWidget {
         else if (!statusAvailable)
           OutlinedButton(
             onPressed: onRetry,
-            child: const Text('Retry face status'),
+            child: Text(employeeText(context, 'Retry face status')),
           )
         else
-          FilledButton(
-            onPressed: onRegister,
-            child: Text(registerLabel ?? 'Register face'),
+          Text(
+            employeeText(
+                context, 'Ask your administrator to register your face.'),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
           ),
       ],
     );

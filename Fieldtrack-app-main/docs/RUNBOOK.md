@@ -39,6 +39,9 @@
 - Apply `202612030005_face_verified_checkout.sql` after `202612010003_photo_required_checkout.sql`.
   It requires a fresh, same-employee face verification for check-out and preserves the
   completed-work photo requirement.
+- Apply `202612100001_scheduled_customer_visits.sql` before using Add Visit.
+  It creates employee-owned scheduled visits and the atomic RPC that converts a
+  schedule into an active visit; existing visit records are not modified.
 - Employees can replace their face registration from Profile. The current enrollment is
   revoked before replacement capture, so the employee must complete enrollment again
   before checking in.

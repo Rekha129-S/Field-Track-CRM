@@ -87,11 +87,13 @@ class _InviteEmployeePageState extends State<InviteEmployeePage> {
                       ?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'The employee receives an email invitation. After accepting '
                   'and signing in, they register their own face; the face profile '
                   'is saved separately to their account.',
-                  style: TextStyle(color: FtTheme.slate700, height: 1.4),
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      height: 1.4),
                 ),
                 const SizedBox(height: 16),
                 TextField(
@@ -145,7 +147,7 @@ class _InviteEmployeePageState extends State<InviteEmployeePage> {
                           dimension: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.person_add_alt_1),
+                      : const FtAppIcon(Icons.person_add_alt_1),
                   label: Text(_sending ? 'Sending invitation…' : 'Send invite'),
                 ),
               ],

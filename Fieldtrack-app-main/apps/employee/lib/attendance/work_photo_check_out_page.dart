@@ -202,11 +202,11 @@ class _WorkPhotoCheckOutPageState extends State<WorkPhotoCheckOutPage> {
                         color: FtTheme.slate100,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Center(
-                        child: Icon(
+                      child: Center(
+                        child: FtAppIcon(
                           Icons.camera_alt_outlined,
                           size: 44,
-                          color: FtTheme.slate700,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -214,19 +214,19 @@ class _WorkPhotoCheckOutPageState extends State<WorkPhotoCheckOutPage> {
                   if (_uploadedPhotoPath == null) ...[
                     OutlinedButton.icon(
                       onPressed: _busy ? null : _capturePhoto,
-                      icon: const Icon(Icons.camera_alt_outlined),
+                      icon: const FtAppIcon(Icons.camera_alt_outlined),
                       label: Text(
                           _photo == null ? 'Capture photo' : 'Retake photo'),
                     ),
                     FilledButton.icon(
                       onPressed: _busy || _photo == null ? null : _submitPhoto,
-                      icon: const Icon(Icons.cloud_upload_outlined),
+                      icon: const FtAppIcon(Icons.cloud_upload_outlined),
                       label: const Text('Submit photo'),
                     ),
                   ] else ...[
                     const Row(
                       children: [
-                        Icon(Icons.verified, color: Color(0xFF15803D)),
+                        FtAppIcon(Icons.verified, color: Color(0xFF15803D)),
                         SizedBox(width: 8),
                         Text(
                           'Photo submitted',
@@ -239,7 +239,7 @@ class _WorkPhotoCheckOutPageState extends State<WorkPhotoCheckOutPage> {
                     ),
                     TextButton.icon(
                       onPressed: _busy ? null : _deletePhoto,
-                      icon: const Icon(Icons.delete_outline),
+                      icon: const FtAppIcon(Icons.delete_outline),
                       label: const Text('Delete photo and upload again'),
                     ),
                   ],

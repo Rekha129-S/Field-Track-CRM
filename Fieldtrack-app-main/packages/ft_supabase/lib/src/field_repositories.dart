@@ -20,12 +20,12 @@ class TaskItem {
   final String dueDate;
 
   factory TaskItem.fromJson(Map<String, dynamic> json) => TaskItem(
-    id: json['id'] as String,
-    title: json['title'] as String,
-    priority: json['priority'] as String,
-    status: json['status'] as String,
-    dueDate: json['due_date'] as String,
-  );
+        id: json['id'] as String,
+        title: json['title'] as String,
+        priority: json['priority'] as String,
+        status: json['status'] as String,
+        dueDate: json['due_date'] as String,
+      );
 }
 
 class NotificationItem {
@@ -162,41 +162,79 @@ class VisitItem {
   bool get isOpen => checkOut == null;
 
   factory VisitItem.fromJson(Map<String, dynamic> json) => VisitItem(
-    id: json['id'] as String,
-    distributorId: (json['distributor_id'] as String?) ?? '',
-    distributorName: json['distributor_name'] as String,
-    checkIn: json['check_in'] as String,
-    checkOut: json['check_out'] as String?,
-    sitePhotoPath: json['site_photo_path'] as String?,
-    attendanceId: json['attendance_id'] as String? ?? '',
-    remarks: json['remarks'] as String? ?? '',
-    feedback: json['feedback'] as String?,
-    fromPlaceName: json['from_place_name'] as String? ?? '',
-    fromPlaceAddress: json['from_place_address'] as String? ?? '',
-    fromPlaceLatitude: (json['from_place_latitude'] as num?)?.toDouble(),
-    fromPlaceLongitude: (json['from_place_longitude'] as num?)?.toDouble(),
-    toPlaceName: json['to_place_name'] as String? ?? '',
-    toPlaceAddress: json['to_place_address'] as String? ?? '',
-    toPlaceLatitude: (json['to_place_latitude'] as num?)?.toDouble(),
-    toPlaceLongitude: (json['to_place_longitude'] as num?)?.toDouble(),
-    checkInLat: (json['check_in_lat'] as num?)?.toDouble(),
-    checkInLng: (json['check_in_lng'] as num?)?.toDouble(),
-    checkOutLat: (json['check_out_lat'] as num?)?.toDouble(),
-    checkOutLng: (json['check_out_lng'] as num?)?.toDouble(),
-    visitType: json['visit_type'] as String? ?? 'Demo',
-    purpose: json['purpose'] as String? ?? '',
-    leadId: json['lead_id'] as String?,
-    documentPaths:
-        (json['document_paths'] as List<dynamic>?)
-            ?.whereType<String>()
-            .toList() ??
-        const [],
-    completionPhotoPaths:
-        (json['completion_photo_paths'] as List<dynamic>?)
-            ?.whereType<String>()
-            .toList() ??
-        const [],
-  );
+        id: json['id'] as String,
+        distributorId: (json['distributor_id'] as String?) ?? '',
+        distributorName: json['distributor_name'] as String,
+        checkIn: json['check_in'] as String,
+        checkOut: json['check_out'] as String?,
+        sitePhotoPath: json['site_photo_path'] as String?,
+        attendanceId: json['attendance_id'] as String? ?? '',
+        remarks: json['remarks'] as String? ?? '',
+        feedback: json['feedback'] as String?,
+        fromPlaceName: json['from_place_name'] as String? ?? '',
+        fromPlaceAddress: json['from_place_address'] as String? ?? '',
+        fromPlaceLatitude: (json['from_place_latitude'] as num?)?.toDouble(),
+        fromPlaceLongitude: (json['from_place_longitude'] as num?)?.toDouble(),
+        toPlaceName: json['to_place_name'] as String? ?? '',
+        toPlaceAddress: json['to_place_address'] as String? ?? '',
+        toPlaceLatitude: (json['to_place_latitude'] as num?)?.toDouble(),
+        toPlaceLongitude: (json['to_place_longitude'] as num?)?.toDouble(),
+        checkInLat: (json['check_in_lat'] as num?)?.toDouble(),
+        checkInLng: (json['check_in_lng'] as num?)?.toDouble(),
+        checkOutLat: (json['check_out_lat'] as num?)?.toDouble(),
+        checkOutLng: (json['check_out_lng'] as num?)?.toDouble(),
+        visitType: json['visit_type'] as String? ?? 'Demo',
+        purpose: json['purpose'] as String? ?? '',
+        leadId: json['lead_id'] as String?,
+        documentPaths: (json['document_paths'] as List<dynamic>?)
+                ?.whereType<String>()
+                .toList() ??
+            const [],
+        completionPhotoPaths: (json['completion_photo_paths'] as List<dynamic>?)
+                ?.whereType<String>()
+                .toList() ??
+            const [],
+      );
+}
+
+class ScheduledVisitItem {
+  const ScheduledVisitItem({
+    required this.id,
+    required this.distributorId,
+    required this.distributorName,
+    required this.scheduledAt,
+    required this.locationName,
+    required this.locationAddress,
+    required this.locationLatitude,
+    required this.locationLongitude,
+    required this.purpose,
+    required this.remarks,
+  });
+
+  final String id;
+  final String distributorId;
+  final String distributorName;
+  final String scheduledAt;
+  final String locationName;
+  final String locationAddress;
+  final double locationLatitude;
+  final double locationLongitude;
+  final String purpose;
+  final String remarks;
+
+  factory ScheduledVisitItem.fromJson(Map<String, dynamic> json) =>
+      ScheduledVisitItem(
+        id: json['id'] as String,
+        distributorId: json['distributor_id'] as String,
+        distributorName: json['distributor_name'] as String,
+        scheduledAt: json['scheduled_at'] as String,
+        locationName: json['location_name'] as String,
+        locationAddress: json['location_address'] as String? ?? '',
+        locationLatitude: (json['location_latitude'] as num).toDouble(),
+        locationLongitude: (json['location_longitude'] as num).toDouble(),
+        purpose: json['purpose'] as String,
+        remarks: json['remarks'] as String? ?? '',
+      );
 }
 
 class ExpenseItem {
@@ -219,14 +257,14 @@ class ExpenseItem {
   final String approvalStatus;
 
   factory ExpenseItem.fromJson(Map<String, dynamic> json) => ExpenseItem(
-    id: json['id'] as String,
-    category: json['category'] as String,
-    amount: (json['amount'] as num).toDouble(),
-    description: json['description'] as String,
-    expenseDate: json['expense_date'] as String,
-    receiptPath: (json['receipt_url'] as String?) ?? '',
-    approvalStatus: (json['approval_status'] as String?) ?? 'pending',
-  );
+        id: json['id'] as String,
+        category: json['category'] as String,
+        amount: (json['amount'] as num).toDouble(),
+        description: json['description'] as String,
+        expenseDate: json['expense_date'] as String,
+        receiptPath: (json['receipt_url'] as String?) ?? '',
+        approvalStatus: (json['approval_status'] as String?) ?? 'pending',
+      );
 }
 
 class QuotationLine {
@@ -234,26 +272,30 @@ class QuotationLine {
     required this.description,
     required this.quantity,
     required this.unitPrice,
+    this.discountPercent = 0,
   });
 
   final String description;
   final double quantity;
   final double unitPrice;
+  final double discountPercent;
 
-  double get total => quantity * unitPrice;
+  double get total => quantity * unitPrice * (1 - discountPercent / 100);
 
   Map<String, dynamic> toJson() => {
-    'description': description,
-    'quantity': quantity,
-    'unit_price': unitPrice,
-    'total': total,
-  };
+        'description': description,
+        'quantity': quantity,
+        'unit_price': unitPrice,
+        'discount_percent': discountPercent,
+        'total': total,
+      };
 
   factory QuotationLine.fromJson(Map<String, dynamic> json) => QuotationLine(
-    description: json['description'] as String,
-    quantity: (json['quantity'] as num).toDouble(),
-    unitPrice: (json['unit_price'] as num).toDouble(),
-  );
+        description: json['description'] as String,
+        quantity: (json['quantity'] as num).toDouble(),
+        unitPrice: (json['unit_price'] as num).toDouble(),
+        discountPercent: (json['discount_percent'] as num?)?.toDouble() ?? 0,
+      );
 }
 
 class QuotationItem {
@@ -318,13 +360,13 @@ class LeaveItem {
   final String status;
 
   factory LeaveItem.fromJson(Map<String, dynamic> json) => LeaveItem(
-    id: json['id'] as String,
-    leaveType: json['leave_type'] as String,
-    startDate: json['start_date'] as String,
-    endDate: json['end_date'] as String,
-    reason: (json['reason'] as String?) ?? '',
-    status: json['status'] as String,
-  );
+        id: json['id'] as String,
+        leaveType: json['leave_type'] as String,
+        startDate: json['start_date'] as String,
+        endDate: json['end_date'] as String,
+        reason: (json['reason'] as String?) ?? '',
+        status: json['status'] as String,
+      );
 }
 
 class ReportItem {
@@ -341,16 +383,16 @@ class ReportItem {
   final String createdAt;
 
   factory ReportItem.fromJson(Map<String, dynamic> json) => ReportItem(
-    id: json['id'] as String,
-    title: json['title'] as String,
-    summary: json['summary'] as String,
-    createdAt: json['created_at'] as String,
-  );
+        id: json['id'] as String,
+        title: json['title'] as String,
+        summary: json['summary'] as String,
+        createdAt: json['created_at'] as String,
+      );
 }
 
 class TasksRepository {
   TasksRepository({SupabaseClient? client})
-    : _client = client ?? FtSupabase.client;
+      : _client = client ?? FtSupabase.client;
   final SupabaseClient _client;
 
   Future<FtResult<List<TaskItem>>> listMine() async {
@@ -420,7 +462,7 @@ class TasksRepository {
 
 class NotificationsRepository {
   NotificationsRepository({SupabaseClient? client})
-    : _client = client ?? FtSupabase.client;
+      : _client = client ?? FtSupabase.client;
   final SupabaseClient _client;
 
   Future<FtResult<List<NotificationItem>>> listMine() async {
@@ -451,8 +493,22 @@ class NotificationsRepository {
     try {
       await _client
           .from('notifications')
+          .update({'is_read': true}).eq('id', id);
+      return const FtOk(true);
+    } catch (e) {
+      return FtErr('$e');
+    }
+  }
+
+  Future<FtResult<bool>> markAllRead() async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return const FtErr('Not signed in');
+    try {
+      await _client
+          .from('notifications')
           .update({'is_read': true})
-          .eq('id', id);
+          .eq('user_id', uid)
+          .eq('is_read', false);
       return const FtOk(true);
     } catch (e) {
       return FtErr('$e');
@@ -462,7 +518,7 @@ class NotificationsRepository {
 
 class DistributorsRepository {
   DistributorsRepository({SupabaseClient? client})
-    : _client = client ?? FtSupabase.client;
+      : _client = client ?? FtSupabase.client;
   final SupabaseClient _client;
 
   Future<FtResult<List<DistributorItem>>> listMine() async {
@@ -498,6 +554,7 @@ class DistributorsRepository {
     required double latitude,
     required double longitude,
     String email = '',
+    String additionalInfo = '',
   }) async {
     final uid = _client.auth.currentUser?.id;
     if (uid == null) return const FtErr('Not signed in');
@@ -514,6 +571,7 @@ class DistributorsRepository {
             'latitude': latitude,
             'longitude': longitude,
             'email': email.trim(),
+            'additional_info': additionalInfo.trim(),
             'is_active': true,
           })
           .select(
@@ -577,17 +635,16 @@ class DistributorsRepository {
 
 class VisitsRepository {
   VisitsRepository({SupabaseClient? client})
-    : _client = client ?? FtSupabase.client;
+      : _client = client ?? FtSupabase.client;
   final SupabaseClient _client;
 
   static const _visitColumns =
-      'id, attendance_id, distributor_id, distributor_name, check_in, check_out, site_photo_path, remarks, feedback, from_place_name, from_place_address, from_place_latitude, from_place_longitude, to_place_name, to_place_address, to_place_latitude, to_place_longitude, check_in_lat, check_in_lng, check_out_lat, check_out_lng';
+      'id, attendance_id, distributor_id, distributor_name, check_in, check_out, site_photo_path, remarks, feedback, from_place_name, from_place_address, from_place_latitude, from_place_longitude, to_place_name, to_place_address, to_place_latitude, to_place_longitude, check_in_lat, check_in_lng, check_out_lat, check_out_lng, visit_type, purpose';
   static const _placeVisitColumns =
       'id, attendance_id, distributor_id, distributor_name, check_in, check_out, site_photo_path, remarks, feedback, from_place_name, from_place_address, from_place_latitude, from_place_longitude, to_place_name, check_in_lat, check_in_lng, check_out_lat, check_out_lng';
   static const _legacyVisitColumns =
       'id, attendance_id, distributor_id, distributor_name, check_in, check_out, site_photo_path, remarks, feedback, check_in_lat, check_in_lng, check_out_lat, check_out_lng';
-  static const _activeVisitColumns =
-      '$_visitColumns, visit_type, purpose, lead_id, document_paths';
+  static const _activeVisitColumns = '$_visitColumns, lead_id, document_paths';
 
   String _activeVisitMigrationError(Object error) {
     final message = '$error';
@@ -690,8 +747,7 @@ class VisitsRepository {
   }
 
   bool _isMissingPlaceMetadataColumns(PostgrestException error) {
-    final missingPlaceData =
-        error.message.contains('from_place_name') ||
+    final missingPlaceData = error.message.contains('from_place_name') ||
         error.message.contains('from_place_address') ||
         error.message.contains('from_place_latitude') ||
         error.message.contains('from_place_longitude') ||
@@ -716,10 +772,8 @@ class VisitsRepository {
     final uid = _client.auth.currentUser?.id;
     if (uid == null) return const FtErr('Not signed in');
     Future<List<dynamic>> loadRows(String columns) async {
-      var query = _client
-          .from('customer_visits')
-          .select(columns)
-          .eq('user_id', uid);
+      var query =
+          _client.from('customer_visits').select(columns).eq('user_id', uid);
       if (fromDate != null) {
         final start = DateTime(
           fromDate.year,
@@ -833,14 +887,15 @@ class VisitsRepository {
     required double toPlaceLatitude,
     required double toPlaceLongitude,
     String remarks = '',
+    String purpose = 'Product Demo',
     String? sitePhotoPath,
   }) async {
     final uid = _client.auth.currentUser?.id;
     if (uid == null) return const FtErr('Not signed in');
     try {
       String? attendanceReadError;
-      final todayResult = await AttendanceRepository(client: _client)
-          .fetchToday();
+      final todayResult =
+          await AttendanceRepository(client: _client).fetchToday();
       final todayAttendance = todayResult.when(
         ok: (attendance) => attendance,
         err: (message) {
@@ -883,6 +938,7 @@ class VisitsRepository {
             'to_place_longitude': toPlaceLongitude,
             'check_in_lat': lat,
             'check_in_lng': lng,
+            'purpose': purpose.trim(),
             'remarks': remarks,
             'site_photo_path': sitePhotoPath,
           })
@@ -918,8 +974,8 @@ class VisitsRepository {
     String remarks = '',
   }) async {
     try {
-      final attendanceResult = await AttendanceRepository(client: _client)
-          .fetchToday();
+      final attendanceResult =
+          await AttendanceRepository(client: _client).fetchToday();
       String? attendanceError;
       final attendance = attendanceResult.when(
         ok: (value) => value,
@@ -966,9 +1022,154 @@ class VisitsRepository {
   }
 }
 
+class ScheduledVisitsRepository {
+  ScheduledVisitsRepository({SupabaseClient? client})
+      : _client = client ?? FtSupabase.client;
+
+  final SupabaseClient _client;
+
+  static const _columns =
+      'id, user_id, distributor_id, distributor_name, scheduled_at, location_name, location_address, location_latitude, location_longitude, purpose, remarks, status, started_visit_id, created_at, updated_at';
+
+  String _migrationError(Object error) {
+    final message = '$error';
+    if (message.contains('customer_visit_schedules') ||
+        message.contains('start_scheduled_customer_visit')) {
+      return 'Visit scheduling is not enabled on Supabase yet. Apply '
+          'supabase/migrations/202612100001_scheduled_customer_visits.sql '
+          'and retry.';
+    }
+    return 'Could not save visit schedule: $message';
+  }
+
+  Future<FtResult<ScheduledVisitItem>> create({
+    required String distributorId,
+    required String distributorName,
+    required DateTime scheduledAt,
+    required String locationName,
+    required String locationAddress,
+    required double locationLatitude,
+    required double locationLongitude,
+    required String purpose,
+    required String remarks,
+  }) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return const FtErr('Not signed in');
+    try {
+      final row = await _client
+          .from('customer_visit_schedules')
+          .insert({
+            'user_id': uid,
+            'distributor_id': distributorId,
+            'distributor_name': distributorName.trim(),
+            'scheduled_at': scheduledAt.toUtc().toIso8601String(),
+            'location_name': locationName.trim(),
+            'location_address': locationAddress.trim(),
+            'location_latitude': locationLatitude,
+            'location_longitude': locationLongitude,
+            'purpose': purpose.trim(),
+            'remarks': remarks.trim(),
+          })
+          .select(_columns)
+          .single();
+      return FtOk(
+        ScheduledVisitItem.fromJson(Map<String, dynamic>.from(row as Map)),
+      );
+    } catch (error) {
+      return FtErr(_migrationError(error));
+    }
+  }
+
+  Future<FtResult<List<ScheduledVisitItem>>> listMine({int limit = 200}) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return const FtErr('Not signed in');
+    try {
+      final rows = await _client
+          .from('customer_visit_schedules')
+          .select(_columns)
+          .eq('user_id', uid)
+          .eq('status', 'scheduled')
+          .order('scheduled_at')
+          .limit(limit);
+      return FtOk(
+        (rows as List)
+            .map(
+              (row) => ScheduledVisitItem.fromJson(
+                Map<String, dynamic>.from(row as Map),
+              ),
+            )
+            .toList(),
+      );
+    } catch (error) {
+      return FtErr(_migrationError(error));
+    }
+  }
+
+  Future<FtResult<void>> cancel(String scheduleId) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return const FtErr('Not signed in');
+    try {
+      final row = await _client
+          .from('customer_visit_schedules')
+          .update({'status': 'cancelled'})
+          .eq('id', scheduleId)
+          .eq('user_id', uid)
+          .eq('status', 'scheduled')
+          .select('id')
+          .maybeSingle();
+      if (row == null) {
+        return const FtErr('This visit schedule is no longer available.');
+      }
+      return const FtOk(null);
+    } catch (error) {
+      return FtErr(_migrationError(error));
+    }
+  }
+
+  Future<FtResult<VisitItem>> start({
+    required ScheduledVisitItem schedule,
+    required String attendanceId,
+    required double checkInLatitude,
+    required double checkInLongitude,
+    required String fromPlaceName,
+    required String fromPlaceAddress,
+    required double fromPlaceLatitude,
+    required double fromPlaceLongitude,
+    String? sitePhotoPath,
+  }) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return const FtErr('Not signed in');
+    try {
+      final result = await _client.rpc(
+        'start_scheduled_customer_visit',
+        params: {
+          'p_schedule_id': schedule.id,
+          'p_attendance_id': attendanceId,
+          'p_check_in_lat': checkInLatitude,
+          'p_check_in_lng': checkInLongitude,
+          'p_from_place_name': fromPlaceName.trim(),
+          'p_from_place_address': fromPlaceAddress.trim(),
+          'p_from_place_latitude': fromPlaceLatitude,
+          'p_from_place_longitude': fromPlaceLongitude,
+          'p_site_photo_path': sitePhotoPath,
+        },
+      );
+      final rows = result as List;
+      if (rows.isEmpty) {
+        return const FtErr('The started visit was not returned by Supabase.');
+      }
+      return FtOk(
+        VisitItem.fromJson(Map<String, dynamic>.from(rows.single as Map)),
+      );
+    } catch (error) {
+      return FtErr(_migrationError(error));
+    }
+  }
+}
+
 class ExpensesRepository {
   ExpensesRepository({SupabaseClient? client})
-    : _client = client ?? FtSupabase.client;
+      : _client = client ?? FtSupabase.client;
   final SupabaseClient _client;
 
   Future<FtResult<List<ExpenseItem>>> listMine({int limit = 30}) async {
@@ -1049,7 +1250,7 @@ class ExpensesRepository {
 
 class QuotationsRepository {
   QuotationsRepository({SupabaseClient? client})
-    : _client = client ?? FtSupabase.client;
+      : _client = client ?? FtSupabase.client;
   final SupabaseClient _client;
 
   Future<FtResult<List<QuotationItem>>> listMine({int limit = 50}) async {
@@ -1156,6 +1357,73 @@ class QuotationsRepository {
     }
   }
 
+  Future<FtResult<QuotationItem>> updateDraft({
+    required String quotationId,
+    required String customerName,
+    required String title,
+    required List<QuotationLine> lines,
+    required String description,
+    required double gstPercent,
+  }) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return const FtErr('Not signed in');
+    if (customerName.trim().isEmpty || title.trim().isEmpty) {
+      return const FtErr('Customer name and quotation title are required.');
+    }
+    if (lines.isEmpty) return const FtErr('Add at least one quotation item.');
+    if (lines.any(
+      (line) =>
+          line.description.trim().isEmpty ||
+          !line.quantity.isFinite ||
+          line.quantity <= 0 ||
+          !line.unitPrice.isFinite ||
+          line.unitPrice < 0 ||
+          !line.discountPercent.isFinite ||
+          line.discountPercent < 0 ||
+          line.discountPercent > 100,
+    )) {
+      return const FtErr('Check each item description, quantity, and price.');
+    }
+    final total = lines.fold<double>(0, (sum, line) => sum + line.total);
+    if (!total.isFinite ||
+        !gstPercent.isFinite ||
+        gstPercent < 0 ||
+        gstPercent > 100) {
+      return const FtErr('Quotation total or tax rate is invalid.');
+    }
+    try {
+      final row = await _client
+          .from('quotations')
+          .update({
+            'customer_name': customerName.trim(),
+            'title': title.trim(),
+            'line_items': lines.map((line) => line.toJson()).toList(),
+            'total': double.parse(
+              (total * (1 + gstPercent / 100)).toStringAsFixed(2),
+            ),
+            'description': description.trim(),
+            'gst_percent': gstPercent,
+          })
+          .eq('id', quotationId)
+          .eq('user_id', uid)
+          .eq('status', 'draft')
+          .select(
+            'id, customer_name, title, description, gst_percent, line_items, total, status, created_at',
+          )
+          .maybeSingle();
+      if (row == null) {
+        return const FtErr('This quotation is no longer an editable draft.');
+      }
+      return FtOk(
+        QuotationItem.fromJson(Map<String, dynamic>.from(row)),
+      );
+    } on PostgrestException catch (e) {
+      return FtErr(_quotationError(e));
+    } catch (e) {
+      return FtErr('$e');
+    }
+  }
+
   String _quotationError(PostgrestException error) {
     if (error.code == '42501') {
       return 'Quotation permission denied. Apply '
@@ -1187,12 +1455,12 @@ class FieldOrderItem {
   final String notes;
 
   factory FieldOrderItem.fromJson(Map<String, dynamic> json) => FieldOrderItem(
-    id: json['id'] as String,
-    itemName: json['item_name'] as String,
-    quantity: (json['quantity'] as num).toDouble(),
-    unit: json['unit'] as String,
-    notes: (json['notes'] as String?) ?? '',
-  );
+        id: json['id'] as String,
+        itemName: json['item_name'] as String,
+        quantity: (json['quantity'] as num).toDouble(),
+        unit: json['unit'] as String,
+        notes: (json['notes'] as String?) ?? '',
+      );
 }
 
 class CustomerPaymentItem {
@@ -1225,7 +1493,7 @@ class CustomerPaymentItem {
 
 class VisitTransactionsRepository {
   VisitTransactionsRepository({SupabaseClient? client})
-    : _client = client ?? FtSupabase.client;
+      : _client = client ?? FtSupabase.client;
   final SupabaseClient _client;
 
   Future<FtResult<List<FieldOrderItem>>> listOrders(String visitId) async {
@@ -1329,9 +1597,8 @@ class VisitTransactionsRepository {
             'distributor_id': visit.distributorId,
             'payment_method': paymentMethod,
             'amount': amount,
-            'cheque_number': paymentMethod == 'cheque'
-                ? chequeNumber.trim()
-                : null,
+            'cheque_number':
+                paymentMethod == 'cheque' ? chequeNumber.trim() : null,
             'bank_name': paymentMethod == 'cheque' ? bankName.trim() : '',
             'notes': notes.trim(),
           })
@@ -1346,7 +1613,7 @@ class VisitTransactionsRepository {
 
 class LeaveRepository {
   LeaveRepository({SupabaseClient? client})
-    : _client = client ?? FtSupabase.client;
+      : _client = client ?? FtSupabase.client;
   final SupabaseClient _client;
 
   Future<FtResult<List<LeaveItem>>> listMine() async {
@@ -1399,7 +1666,7 @@ class LeaveRepository {
 
 class ReportsRepository {
   ReportsRepository({SupabaseClient? client})
-    : _client = client ?? FtSupabase.client;
+      : _client = client ?? FtSupabase.client;
   final SupabaseClient _client;
 
   Future<FtResult<List<ReportItem>>> listMine() async {
@@ -1449,7 +1716,7 @@ class ReportsRepository {
 
 class LocationsRepository {
   LocationsRepository({SupabaseClient? client})
-    : _client = client ?? FtSupabase.client;
+      : _client = client ?? FtSupabase.client;
   final SupabaseClient _client;
 
   Future<FtResult<List<LocationPing>>> listMine({int limit = 50}) async {

@@ -449,7 +449,7 @@ class _FaceCheckInPageState extends State<FaceCheckInPage> {
                         color: _tone.withValues(alpha: .1),
                         borderRadius: BorderRadius.circular(15),
                       ),
-                      child: Icon(_icon, color: _tone, size: 25),
+                      child: FtAppIcon(_icon, color: _tone, size: 25),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -474,8 +474,9 @@ class _FaceCheckInPageState extends State<FaceCheckInPage> {
                   const SizedBox(height: 8),
                   Text(
                     _detail!,
-                    style:
-                        const TextStyle(color: FtTheme.slate700, height: 1.4),
+                    style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        height: 1.4),
                   ),
                 ],
                 if (_distance != null &&
@@ -520,14 +521,16 @@ class _FaceCheckInPageState extends State<FaceCheckInPage> {
                       'checked in automatically once your face and liveness are verified.'
                   : 'Center your face and tap Capture photo. Face matching remains '
                       'enabled; blink liveness is off for this demo.',
-              style: const TextStyle(color: FtTheme.slate700, fontSize: 13),
+              style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 13),
             ),
           ],
           if (canRetry) ...[
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: _start,
-              icon: const Icon(Icons.refresh),
+              icon: const FtAppIcon(Icons.refresh),
               label: const Text('Try again'),
             ),
           ],
@@ -535,7 +538,7 @@ class _FaceCheckInPageState extends State<FaceCheckInPage> {
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: openAppSettings,
-              icon: const Icon(Icons.settings),
+              icon: const FtAppIcon(Icons.settings),
               label: const Text('Open app settings'),
             ),
           ],
@@ -549,7 +552,8 @@ class _FaceCheckInPageState extends State<FaceCheckInPage> {
           if (_phase == _Phase.done)
             const Padding(
               padding: EdgeInsets.only(top: 24),
-              child: Icon(Icons.check_circle, size: 72, color: Colors.green),
+              child:
+                  FtAppIcon(Icons.check_circle, size: 72, color: Colors.green),
             ),
         ],
       ),

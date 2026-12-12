@@ -4,9 +4,15 @@ import 'package:ft_ui/ft_ui.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../location/fieldtrack_gps.dart';
 import 'premium_form_ui.dart';
+import 'fieldtrack_action_button.dart';
 import 'visit_route_map.dart';
+
+const _clientBlue = Color(0xFF007BFF);
+const _clientBlueSoft = Color(0xFFEAF3FF);
+const _clientInk = Color(0xFF111827);
+const _clientMuted = Color(0xFF6B7280);
+const _clientBorder = Color(0xFFE5E7EB);
 
 List<DistributorItem> filterClients(
   List<DistributorItem> clients, {
@@ -48,11 +54,12 @@ class ClientsPage extends StatefulWidget {
 
 class _ClientsPageState extends State<ClientsPage> {
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
   List<DistributorItem> _clients = [];
   String _status = 'all';
+  String _city = 'All cities';
   String? _error;
   bool _loading = true;
-  bool _searchOpen = false;
 
   @override
   void initState() {
@@ -63,6 +70,7 @@ class _ClientsPageState extends State<ClientsPage> {
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -160,139 +168,87 @@ class _ClientsPageState extends State<ClientsPage> {
     final clients = filterClients(
       _clients,
       query: _searchController.text,
+      city: _city,
       status: _status,
     );
+    final activeCount = _clients.where((client) => client.isActive).length;
+    final inactiveCount = _clients.length - activeCount;
+    final cities = _clients
+        .map((client) => client.city.trim())
+        .where((city) => city.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F5FD),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B55C7),
-        foregroundColor: Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: _clientInk,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
           tooltip: 'Back',
           onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const FtAppIcon(Icons.arrow_back_rounded, color: Colors.black),
         ),
-        title: _searchOpen
-            ? TextField(
-                controller: _searchController,
-                autofocus: true,
-                onChanged: (_) => setState(() {}),
-                style: const TextStyle(color: Colors.white),
-                cursorColor: Colors.white,
-                decoration: const InputDecoration(
-                  hintText: 'Search clients',
-                  hintStyle: TextStyle(color: Colors.white70),
-                  border: InputBorder.none,
-                  isDense: true,
-                ),
-              )
-            : const Text(
-                'Clients',
-                style: TextStyle(fontWeight: FontWeight.w700),
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Clients',
+              style: TextStyle(
+                color: _clientInk,
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
               ),
+            ),
+            Text(
+              'Manage your customers and companies',
+              style: TextStyle(color: _clientMuted, fontSize: 11),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
-            tooltip: _searchOpen ? 'Close search' : 'Search clients',
-            onPressed: () {
-              setState(() {
-                _searchOpen = !_searchOpen;
-                if (!_searchOpen) _searchController.clear();
-              });
-            },
-            icon:
-                Icon(_searchOpen ? Icons.close_rounded : Icons.search_rounded),
+            tooltip: 'Search clients',
+            onPressed: () => FocusScope.of(context).requestFocus(_searchFocus),
+            icon: const FtAppIcon(Icons.search_rounded, size: 28),
           ),
           if (widget.onOpenProfile != null)
-            FtProfileMenuButton(
-              displayName: FtSupabase.user?.email ?? 'Employee',
-              onOpenProfile: widget.onOpenProfile!,
+            _ClientsProfileButton(
+              displayName: FtSupabase.user?.email ?? 'Rekha Patil',
+              onPressed: widget.onOpenProfile!,
             ),
+          const SizedBox(width: 4),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: FieldTrackActionButton(
+        label: 'Add Client',
         onPressed: _addClient,
-        backgroundColor: const Color(0xFF0756D5),
-        foregroundColor: Colors.white,
-        elevation: 5,
-        shape: const CircleBorder(),
-        tooltip: 'Add client',
-        child: const Icon(Icons.add_rounded, size: 36),
       ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 100),
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 112),
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFDCEBFF), Color(0xFFC5DDFA)],
-                ),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 58,
-                    height: 58,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFD1E5FF),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Icon(
-                      Icons.groups_rounded,
-                      size: 38,
-                      color: Color(0xFF0756D5),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'My Clients',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Total Clients',
-                          style: TextStyle(
-                            color: Color(0xFF586575),
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    '${_clients.length}',
-                    style: const TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _ClientsHero(total: _clients.length),
             const SizedBox(height: 14),
             Row(
               children: [
-                for (final entry in const [
-                  ('all', 'All'),
-                  ('active', 'Active'),
-                  ('inactive', 'Inactive'),
+                for (final entry in [
+                  ('all', 'All', _clients.length),
+                  ('active', 'Active', activeCount),
+                  ('inactive', 'Inactive', inactiveCount),
                 ])
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: _ClientStatusFilter(
                         label: entry.$2,
+                        count: entry.$3,
+                        status: entry.$1,
                         selected: _status == entry.$1,
                         onTap: () => setState(() => _status = entry.$1),
                       ),
@@ -301,6 +257,63 @@ class _ClientsPageState extends State<ClientsPage> {
               ],
             ),
             const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 42,
+                      child: TextField(
+                        controller: _searchController,
+                        focusNode: _searchFocus,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          hintText:
+                              'Search clients by name, code, or location...',
+                          hintStyle: const TextStyle(
+                            color: Color(0xFF56627A),
+                            fontSize: 12,
+                          ),
+                          prefixIcon: const FtAppIcon(
+                            Icons.search_rounded,
+                            size: 25,
+                            color: Color(0xFF52617A),
+                          ),
+                          filled: true,
+                          fillColor: Colors.white,
+                          contentPadding:
+                              const EdgeInsets.symmetric(horizontal: 8),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(28),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE0E7F1),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(28),
+                            borderSide: const BorderSide(
+                              color: Color(0xFFE0E7F1),
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(28),
+                            borderSide: const BorderSide(
+                              color: _clientBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _ClientFilterButton(
+                    onTap: () => _showClientFilters(cities),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
             if (_loading)
               const Padding(
                 padding: EdgeInsets.all(32),
@@ -315,7 +328,7 @@ class _ClientsPageState extends State<ClientsPage> {
                   _searchController.clear();
                   setState(() {
                     _status = 'all';
-                    _searchOpen = false;
+                    _city = 'All cities';
                   });
                 },
               )
@@ -330,6 +343,22 @@ class _ClientsPageState extends State<ClientsPage> {
                       : () => _launchClientAction(
                             Uri(scheme: 'tel', path: _clientPhone(client)),
                           ),
+                  onEmail: client.email.trim().isEmpty
+                      ? null
+                      : () => _launchClientAction(
+                            Uri(scheme: 'mailto', path: client.email),
+                          ),
+                  onWhatsapp: _clientPhone(client).isEmpty
+                      ? null
+                      : () => _launchClientAction(
+                            Uri.https(
+                              'wa.me',
+                              '/${_clientPhone(client).replaceAll(
+                                RegExp(r'[^0-9]'),
+                                '',
+                              )}',
+                            ),
+                          ),
                   onDirections: _clientDirections(client) == null
                       ? null
                       : () => _launchClientAction(_clientDirections(client)!),
@@ -339,6 +368,37 @@ class _ClientsPageState extends State<ClientsPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _showClientFilters(List<String> cities) async {
+    final selectedCity = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          children: [
+            const Text(
+              'Filter clients by city',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            for (final city in ['All cities', ...cities])
+              ListTile(
+                title: Text(city),
+                trailing: _city == city
+                    ? const FtAppIcon(Icons.check_rounded, color: _clientBlue)
+                    : null,
+                onTap: () => Navigator.of(context).pop(city),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selectedCity != null && mounted) {
+      setState(() => _city = selectedCity);
+    }
   }
 }
 
@@ -362,34 +422,213 @@ Uri? _clientDirections(DistributorItem client) {
   });
 }
 
+class _ClientsHero extends StatelessWidget {
+  const _ClientsHero({required this.total});
+
+  final int total;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 84,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _clientBorder),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: _clientBlueSoft,
+                shape: BoxShape.circle,
+              ),
+              child: const FtAppIcon(
+                Icons.groups_rounded,
+                color: _clientBlue,
+                size: 31,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Clients',
+                    style: TextStyle(
+                      color: _clientInk,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Text(
+                    'Total: $total Clients',
+                    style: const TextStyle(
+                      color: _clientMuted,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 104, child: _ClientBuildingArtwork()),
+          ],
+        ),
+      );
+}
+
+class _ClientBuildingArtwork extends StatelessWidget {
+  const _ClientBuildingArtwork();
+
+  @override
+  Widget build(BuildContext context) => const Center(
+        child: FtAppIcon(
+          Icons.location_city_rounded,
+          color: _clientBlue,
+          size: 40,
+        ),
+      );
+}
+
+class _ClientsProfileButton extends StatelessWidget {
+  const _ClientsProfileButton({
+    required this.displayName,
+    required this.onPressed,
+  });
+
+  final String displayName;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = displayName.trim();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: GestureDetector(
+        onTap: onPressed,
+        child: CircleAvatar(
+          radius: 21,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          foregroundColor: _clientBlue,
+          child: Text(
+            name.isEmpty ? 'R' : name[0].toUpperCase(),
+            style: const TextStyle(
+              color: _clientBlue,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ClientFilterButton extends StatelessWidget {
+  const _ClientFilterButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(13),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(13),
+          child: const SizedBox(
+            width: 44,
+            height: 42,
+            child: FtAppIcon(
+              Icons.tune_rounded,
+              color: _clientBlue,
+              size: 25,
+            ),
+          ),
+        ),
+      );
+}
+
 class _ClientStatusFilter extends StatelessWidget {
   const _ClientStatusFilter({
     required this.label,
+    required this.count,
+    required this.status,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
+  final int count;
+  final String status;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Material(
-        color: selected ? const Color(0xFF0756D5) : const Color(0xFFE0E7F1),
-        borderRadius: BorderRadius.circular(28),
+        color: selected ? _clientBlueSoft : Colors.white,
+        borderRadius: BorderRadius.circular(26),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(28),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: selected ? Colors.white : const Color(0xFF101820),
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+          borderRadius: BorderRadius.circular(26),
+          child: Container(
+            height: 35,
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: selected ? _clientBlue : _clientBorder,
               ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x0D15315B),
+                  blurRadius: 4,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (status != 'all') ...[
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: status == 'active'
+                          ? const Color(0xFF16A34A)
+                          : const Color(0xFFF28A00),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                if (status == 'all') ...[
+                  FtAppIcon(
+                    Icons.grid_view_rounded,
+                    size: 16,
+                    color: _clientBlue,
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                Flexible(
+                  child: Text(
+                    '$label ($count)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: selected ? _clientBlue : _clientInk,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -402,6 +641,8 @@ class _ClientCard extends StatelessWidget {
     required this.onTap,
     required this.onStatusChanged,
     required this.onCall,
+    required this.onEmail,
+    required this.onWhatsapp,
     required this.onDirections,
   });
 
@@ -409,27 +650,32 @@ class _ClientCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onStatusChanged;
   final VoidCallback? onCall;
+  final VoidCallback? onEmail;
+  final VoidCallback? onWhatsapp;
   final VoidCallback? onDirections;
 
   @override
   Widget build(BuildContext context) {
-    final accent = _clientAccent(client.name);
+    final accent =
+        client.isActive ? const Color(0xFF16A34A) : const Color(0xFFF28A00);
     final detail = client.additionalInfo.trim().isNotEmpty
         ? client.additionalInfo.trim()
         : 'Code: ${client.code}';
     final location = client.city.trim().isNotEmpty
-        ? client.city.trim()
+        ? (client.address.trim().isEmpty
+            ? client.city.trim()
+            : '${client.city.trim()}, ${client.address.trim()}')
         : client.address.trim();
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFE5EAF2)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x140B2345),
-            blurRadius: 4,
+            color: Color(0x1419335C),
+            blurRadius: 5,
             offset: Offset(0, 2),
           ),
         ],
@@ -441,25 +687,35 @@ class _ClientCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(7, 9, 6, 9),
             child: Row(
               children: [
                 Container(
-                  width: 72,
-                  height: 72,
+                  width: 4,
+                  height: 66,
                   decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(16),
+                    color: accent,
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: .1),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: FtAppIcon(
                     Icons.apartment_rounded,
-                    size: 39,
+                    size: 34,
                     color: accent,
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 9),
                 Expanded(
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -467,51 +723,50 @@ class _ClientCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
+                          color: _clientInk,
                           fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Row(
                         children: [
-                          const Icon(
+                          const FtAppIcon(
                             Icons.business_center_outlined,
-                            size: 18,
-                            color: Color(0xFF6B7788),
+                            size: 15,
+                            color: Color(0xFF56627A),
                           ),
-                          const SizedBox(width: 7),
+                          const SizedBox(width: 5),
                           Expanded(
                             child: Text(
                               detail,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: Color(0xFF505A67),
-                                fontSize: 13,
+                                color: _clientMuted,
+                                fontSize: 11,
                               ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Row(
                         children: [
-                          const Icon(
+                          const FtAppIcon(
                             Icons.location_on_rounded,
-                            size: 18,
-                            color: Color(0xFF7C8798),
+                            size: 16,
+                            color: Color(0xFF56627A),
                           ),
-                          const SizedBox(width: 7),
+                          const SizedBox(width: 5),
                           Expanded(
                             child: Text(
-                              location.isEmpty
-                                  ? 'Location not provided'
-                                  : location,
+                              location.isEmpty ? 'Location not set' : location,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: Color(0xFF505A67),
-                                fontSize: 13,
+                                color: _clientMuted,
+                                fontSize: 11,
                               ),
                             ),
                           ),
@@ -520,80 +775,61 @@ class _ClientCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 6),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    PopupMenuButton<String>(
-                      tooltip: 'Change client status',
-                      onSelected: (_) => onStatusChanged(),
-                      itemBuilder: (context) => [
-                        PopupMenuItem<String>(
-                          value: 'toggle',
-                          child: Text(
-                            client.isActive
-                                ? 'Mark as inactive'
-                                : 'Mark as active',
-                          ),
-                        ),
-                      ],
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: client.isActive
-                              ? const Color(0xFFD1F5D6)
-                              : const Color(0xFFFFE7C7),
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              client.isActive
-                                  ? Icons.check_rounded
-                                  : Icons.pause_circle_outline_rounded,
-                              size: 17,
-                              color: client.isActive
-                                  ? const Color(0xFF078236)
-                                  : const Color(0xFFC45400),
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              client.isActive ? 'Active' : 'Inactive',
-                              style: TextStyle(
-                                color: client.isActive
-                                    ? const Color(0xFF078236)
-                                    : const Color(0xFFC45400),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
+                const SizedBox(width: 4),
+                _ClientQuickAction(
+                  icon: Icons.call_rounded,
+                  tooltip: 'Call client',
+                  color: _clientBlue,
+                  onTap: onCall,
+                ),
+                const SizedBox(width: 4),
+                _ClientQuickAction(
+                  icon: Icons.mail_outline_rounded,
+                  tooltip: 'Email client',
+                  color: _clientBlue,
+                  onTap: onEmail,
+                ),
+                const SizedBox(width: 4),
+                _ClientQuickAction(
+                  icon: Icons.chat_rounded,
+                  tooltip: 'WhatsApp client',
+                  color: const Color(0xFF16A34A),
+                  onTap: onWhatsapp,
+                ),
+                const SizedBox(width: 2),
+                PopupMenuButton<String>(
+                  tooltip: 'Client actions',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 40),
+                  onSelected: (action) {
+                    if (action == 'status') onStatusChanged();
+                    if (action == 'directions' && onDirections != null) {
+                      onDirections!();
+                    }
+                    if (action == 'details') onTap();
+                  },
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(
+                      value: 'details',
+                      child: Text('View details'),
+                    ),
+                    if (onDirections != null)
+                      const PopupMenuItem(
+                        value: 'directions',
+                        child: Text('Directions'),
+                      ),
+                    PopupMenuItem(
+                      value: 'status',
+                      child: Text(
+                        client.isActive ? 'Mark inactive' : 'Mark active',
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _ClientQuickAction(
-                          icon: Icons.call_rounded,
-                          tooltip: 'Call client',
-                          onTap: onCall,
-                        ),
-                        const SizedBox(width: 7),
-                        _ClientQuickAction(
-                          icon: Icons.navigation_rounded,
-                          tooltip: 'Directions',
-                          onTap: onDirections,
-                        ),
-                      ],
-                    ),
                   ],
+                  icon: const FtAppIcon(
+                    Icons.more_vert_rounded,
+                    color: _clientInk,
+                    size: 21,
+                  ),
                 ),
               ],
             ),
@@ -608,40 +844,35 @@ class _ClientQuickAction extends StatelessWidget {
   const _ClientQuickAction({
     required this.icon,
     required this.tooltip,
+    required this.color,
     required this.onTap,
   });
 
   final IconData icon;
   final String tooltip;
+  final Color color;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 40,
-        height: 40,
+        width: 34,
+        height: 34,
         child: IconButton(
           tooltip: tooltip,
           onPressed: onTap,
           padding: EdgeInsets.zero,
           style: IconButton.styleFrom(
-            foregroundColor: const Color(0xFF0756D5),
-            backgroundColor: const Color(0xFFF8FAFD),
-            side: const BorderSide(color: Color(0xFFD9E2EF)),
+            foregroundColor: color,
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            side:
+                BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+            ),
           ),
-          icon: Icon(icon, size: 21),
+          icon: FtAppIcon(icon, size: 19),
         ),
       );
-}
-
-Color _clientAccent(String name) {
-  const palette = [
-    Color(0xFF0756D5),
-    Color(0xFF7044BD),
-    Color(0xFFC66A1D),
-    Color(0xFF17834E),
-  ];
-  final seed = name.codeUnits.fold<int>(0, (sum, code) => sum + code);
-  return palette[seed % palette.length];
 }
 
 class _ClientDetailsPage extends StatefulWidget {
@@ -674,18 +905,18 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
     final client = widget.client;
     final point = _clientPoint(client);
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F6FF),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B4DB3),
-        foregroundColor: Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: _clientInk,
         leading: IconButton(
           onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const FtAppIcon(Icons.arrow_back_rounded),
         ),
         title: const Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.location_on_rounded, size: 31),
+            FtAppIcon(Icons.location_on_rounded, size: 31, color: _clientBlue),
             SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -704,43 +935,54 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
             FtProfileMenuButton(
               displayName: FtSupabase.user?.email ?? 'Employee',
               onOpenProfile: widget.onOpenProfile!,
+              avatarBackgroundColor: Colors.white,
+              avatarForegroundColor: _clientBlue,
             ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: 2,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.people_outline_rounded),
-            selectedIcon: Icon(Icons.people_rounded),
-            label: 'Leads',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.place_rounded),
-            selectedIcon: Icon(Icons.place_rounded),
-            label: 'Visits',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.handshake_outlined),
-            selectedIcon: Icon(Icons.handshake_rounded),
-            label: 'Deals',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.grid_view_outlined),
-            selectedIcon: Icon(Icons.grid_view_rounded),
-            label: 'More',
-          ),
-        ],
-        onDestinationSelected: (index) {
-          if (index == 2) return;
-          Navigator.of(context).pop();
-        },
+      bottomNavigationBar: Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: Theme.of(context).colorScheme.copyWith(
+                primary: _clientBlue,
+              ),
+        ),
+        child: NavigationBar(
+          selectedIndex: 2,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          indicatorColor: _clientBlueSoft,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          destinations: const [
+            NavigationDestination(
+              icon: FtAppIcon(Icons.home_outlined),
+              selectedIcon: FtAppIcon(Icons.home_rounded),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: FtAppIcon(Icons.people_outline_rounded),
+              selectedIcon: FtAppIcon(Icons.people_rounded),
+              label: 'Leads',
+            ),
+            NavigationDestination(
+              icon: FtAppIcon(Icons.place_rounded),
+              selectedIcon: FtAppIcon(Icons.place_rounded),
+              label: 'Visits',
+            ),
+            NavigationDestination(
+              icon: FtAppIcon(Icons.handshake_outlined),
+              selectedIcon: FtAppIcon(Icons.handshake_rounded),
+              label: 'Deals',
+            ),
+            NavigationDestination(
+              icon: FtAppIcon(Icons.grid_view_outlined),
+              selectedIcon: FtAppIcon(Icons.grid_view_rounded),
+              label: 'More',
+            ),
+          ],
+          onDestinationSelected: (index) {
+            if (index == 2) return;
+            Navigator.of(context).pop();
+          },
+        ),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -751,7 +993,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Row(
@@ -760,13 +1002,13 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                       width: 112,
                       height: 112,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFDCEAFF),
+                        color: _clientBlueSoft,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
+                      child: const FtAppIcon(
                         Icons.apartment_rounded,
                         size: 58,
-                        color: Color(0xFF1454D1),
+                        color: _clientBlue,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -786,7 +1028,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                             child: const Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
+                                FtAppIcon(
                                   Icons.verified_rounded,
                                   size: 14,
                                   color: Color(0xFF12A478),
@@ -809,7 +1051,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Color(0xFF10214A),
+                              color: _clientInk,
                               fontSize: 17,
                               fontWeight: FontWeight.w900,
                             ),
@@ -820,7 +1062,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                                 ? 'Business client'
                                 : client.additionalInfo,
                             style: const TextStyle(
-                              color: Color(0xFF60708E),
+                              color: _clientMuted,
                               fontSize: 11,
                             ),
                           ),
@@ -834,7 +1076,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Row(
@@ -842,7 +1084,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                     _ClientAction(
                       icon: Icons.phone_rounded,
                       label: 'Call',
-                      color: const Color(0xFF1454D1),
+                      color: _clientBlue,
                       onTap: client.mobile.isEmpty
                           ? null
                           : () => _launch(
@@ -865,7 +1107,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                     _ClientAction(
                       icon: Icons.location_on_rounded,
                       label: 'Directions',
-                      color: const Color(0xFF1454D1),
+                      color: _clientBlue,
                       onTap: point == null
                           ? null
                           : () => _launch(
@@ -879,7 +1121,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                     _ClientAction(
                       icon: Icons.email_rounded,
                       label: 'Email',
-                      color: const Color(0xFF1454D1),
+                      color: _clientBlue,
                       onTap: client.email.isEmpty
                           ? null
                           : () => _launch(
@@ -896,7 +1138,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Column(
@@ -905,7 +1147,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                     const Text(
                       'Client Information',
                       style: TextStyle(
-                        color: Color(0xFF10214A),
+                        color: _clientInk,
                         fontWeight: FontWeight.w900,
                         fontSize: 15,
                       ),
@@ -951,7 +1193,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(30),
                 ),
                 child: Row(
@@ -964,7 +1206,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                             padding: const EdgeInsets.symmetric(vertical: 9),
                             decoration: BoxDecoration(
                               color: _tab == tab
-                                  ? const Color(0xFF1454D1)
+                                  ? _clientBlueSoft
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(24),
                             ),
@@ -972,9 +1214,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                               tab,
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: _tab == tab
-                                    ? Colors.white
-                                    : const Color(0xFF10214A),
+                                color: _tab == tab ? _clientBlue : _clientInk,
                                 fontWeight: FontWeight.w800,
                                 fontSize: 12,
                               ),
@@ -989,7 +1229,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: _tab == 'Overview'
@@ -998,15 +1238,15 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                         children: [
                           const Row(
                             children: [
-                              Icon(
+                              FtAppIcon(
                                 Icons.description_rounded,
-                                color: Color(0xFF1454D1),
+                                color: _clientBlue,
                               ),
                               SizedBox(width: 8),
                               Text(
                                 'Business Summary',
                                 style: TextStyle(
-                                  color: Color(0xFF10214A),
+                                  color: _clientInk,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
@@ -1018,22 +1258,22 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                                 ? 'Saved client profile for ${client.name}.'
                                 : client.additionalInfo,
                             style: const TextStyle(
-                              color: Color(0xFF60708E),
+                              color: _clientMuted,
                               fontSize: 12,
                             ),
                           ),
                           const SizedBox(height: 12),
                           const Row(
                             children: [
-                              Icon(
+                              FtAppIcon(
                                 Icons.sell_rounded,
-                                color: Color(0xFF1454D1),
+                                color: _clientBlue,
                               ),
                               SizedBox(width: 8),
                               Text(
                                 'Tags',
                                 style: TextStyle(
-                                  color: Color(0xFF10214A),
+                                  color: _clientInk,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
@@ -1055,7 +1295,7 @@ class _ClientDetailsPageState extends State<_ClientDetailsPage> {
                             ? 'No client history items are currently available.'
                             : 'No notes are currently saved for this client.',
                         style: const TextStyle(
-                          color: Color(0xFF60708E),
+                          color: _clientMuted,
                           fontSize: 12,
                         ),
                       ),
@@ -1091,7 +1331,7 @@ class _ClientAction extends StatelessWidget {
                 radius: 20,
                 backgroundColor: color.withValues(alpha: 0.1),
                 foregroundColor: color,
-                child: Icon(icon, size: 21),
+                child: FtAppIcon(icon, size: 21),
               ),
               const SizedBox(height: 5),
               Text(
@@ -1121,14 +1361,14 @@ class _ClientDetailLine extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 18, color: const Color(0xFF1454D1)),
+            FtAppIcon(icon, size: 18, color: _clientBlue),
             const SizedBox(width: 8),
             SizedBox(
               width: 105,
               child: Text(
                 label,
                 style: const TextStyle(
-                  color: Color(0xFF10214A),
+                  color: _clientInk,
                   fontWeight: FontWeight.w800,
                   fontSize: 12,
                 ),
@@ -1139,7 +1379,7 @@ class _ClientDetailLine extends StatelessWidget {
                 value,
                 textAlign: TextAlign.right,
                 style: const TextStyle(
-                  color: Color(0xFF60708E),
+                  color: _clientMuted,
                   fontSize: 12,
                 ),
               ),
@@ -1158,13 +1398,13 @@ class _ClientTag extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: const Color(0xFFE8F0FF),
+          color: _clientBlueSoft,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
           label,
           style: const TextStyle(
-            color: Color(0xFF1454D1),
+            color: _clientBlue,
             fontSize: 10,
             fontWeight: FontWeight.w800,
           ),
@@ -1185,51 +1425,98 @@ class _ClientEditorPageState extends State<_ClientEditorPage> {
   final _formKey = GlobalKey<FormState>();
   final _code = TextEditingController();
   final _name = TextEditingController();
+  final _company = TextEditingController();
   final _mobile = TextEditingController();
+  final _email = TextEditingController();
   final _address = TextEditingController();
   final _city = TextEditingController();
+  String? _state;
   LatLng? _location;
   bool _busy = false;
-  bool _showMap = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _code.text =
+        'CLI-${DateTime.now().millisecondsSinceEpoch.toRadixString(36).toUpperCase()}';
+  }
 
   @override
   void dispose() {
     _code.dispose();
     _name.dispose();
+    _company.dispose();
     _mobile.dispose();
+    _email.dispose();
     _address.dispose();
     _city.dispose();
     super.dispose();
   }
 
-  Future<void> _useCurrentLocation() async {
+  Future<void> _pickLocation() async {
+    final location = await showModalBottomSheet<LatLng>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * .78,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Set client location',
+                        style: TextStyle(
+                          color: premiumFormInk,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const FtAppIcon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Text(
+                  'Tap the map to place the client pin.',
+                  style: TextStyle(color: premiumFormMuted),
+                ),
+              ),
+              Expanded(
+                child: VisitRouteMap(
+                  center: _location ?? const LatLng(12.9716, 77.5946),
+                  to: _location,
+                  selectingDestination: true,
+                  onDestinationSelected: (point) =>
+                      Navigator.pop(context, point),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || location == null) return;
     setState(() {
-      _busy = true;
+      _location = location;
       _error = null;
     });
-    try {
-      final position = await getFieldTrackPosition();
-      if (!mounted) return;
-      setState(() {
-        _location = LatLng(position.latitude, position.longitude);
-        _busy = false;
-        _showMap = true;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = 'Could not get current location: $error';
-      });
-    }
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     final location = _location;
     if (location == null) {
-      setState(() => _error = 'Capture or select the client location first.');
+      setState(() => _error = 'Set the client location on the map first.');
       return;
     }
     setState(() {
@@ -1241,9 +1528,14 @@ class _ClientEditorPageState extends State<_ClientEditorPage> {
       name: _name.text,
       mobile: _mobile.text,
       address: _address.text,
-      city: _city.text,
+      city: [
+        _city.text.trim(),
+        if (_state != null && _state!.isNotEmpty) _state!,
+      ].join(', '),
       latitude: location.latitude,
       longitude: location.longitude,
+      email: _email.text,
+      additionalInfo: _company.text,
     );
     if (!mounted) return;
     result.when(
@@ -1257,132 +1549,440 @@ class _ClientEditorPageState extends State<_ClientEditorPage> {
 
   @override
   Widget build(BuildContext context) => PremiumFormTheme(
-        child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Add client'),
-            actions: [
-              if (widget.onOpenProfile != null)
-                FtProfileMenuButton(
-                  displayName: FtSupabase.user?.email ?? 'Employee',
-                  onOpenProfile: widget.onOpenProfile!,
+        child: Builder(
+          builder: (context) => Theme(
+            data: Theme.of(context).copyWith(
+              colorScheme: Theme.of(context).colorScheme.copyWith(
+                    primary: _clientBlue,
+                    secondary: _clientBlue,
+                  ),
+              inputDecorationTheme:
+                  Theme.of(context).inputDecorationTheme.copyWith(
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide:
+                              const BorderSide(color: _clientBlue, width: 1.5),
+                        ),
+                        prefixIconColor: _clientBlue,
+                      ),
+            ),
+            child: Scaffold(
+              backgroundColor: Theme.of(context).colorScheme.surface,
+              appBar: AppBar(
+                toolbarHeight: 68,
+                backgroundColor: Theme.of(context).colorScheme.surface,
+                foregroundColor: _clientInk,
+                iconTheme: const IconThemeData(color: _clientBlue),
+                title: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Add Client',
+                      style: TextStyle(
+                        color: _clientInk,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Create a new client profile',
+                      style: TextStyle(
+                        color: _clientMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-            ],
-          ),
-          body: Form(
-            key: _formKey,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-              children: [
-                const PremiumFormHeader(
-                  title: 'Add a client',
-                  subtitle: 'Build a complete profile for your next visit.',
-                  icon: Icons.business_rounded,
-                  badge: 'CLIENT',
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  PremiumFormError(message: _error!),
+                actions: [
+                  if (widget.onOpenProfile != null)
+                    FtProfileMenuButton(
+                      displayName: FtSupabase.user?.email ?? 'Employee',
+                      onOpenProfile: widget.onOpenProfile!,
+                      avatarBackgroundColor: Colors.white,
+                      avatarForegroundColor: _clientBlue,
+                    ),
                 ],
-                const SizedBox(height: 16),
-                PremiumSectionCard(
-                  title: 'Client details',
-                  subtitle: 'Contact information and address.',
-                  icon: Icons.contact_page_outlined,
-                  child: Column(
-                    children: [
-                      _ClientField(
-                        controller: _code,
-                        label: 'Client code',
-                        icon: Icons.tag_outlined,
-                        required: true,
-                      ),
+              ),
+              body: Form(
+                key: _formKey,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                  children: [
+                    _ClientFormHero(),
+                    if (_error != null) ...[
                       const SizedBox(height: 12),
-                      _ClientField(
-                        controller: _name,
-                        label: 'Client name',
-                        icon: Icons.business_outlined,
-                        required: true,
-                      ),
-                      const SizedBox(height: 12),
-                      _ClientField(
-                        controller: _mobile,
-                        label: 'Phone',
-                        icon: Icons.phone_outlined,
-                        keyboardType: TextInputType.phone,
-                      ),
-                      const SizedBox(height: 12),
-                      _ClientField(
-                        controller: _address,
-                        label: 'Address',
-                        icon: Icons.place_outlined,
-                      ),
-                      const SizedBox(height: 12),
-                      _ClientField(
-                        controller: _city,
-                        label: 'City',
-                        icon: Icons.location_city_outlined,
-                        required: true,
-                      ),
+                      PremiumFormError(message: _error!),
                     ],
+                    const SizedBox(height: 16),
+                    _ClientEditorSection(
+                      title: 'Client Information',
+                      subtitle: 'Basic details about your client',
+                      icon: Icons.person_outline_rounded,
+                      child: Column(
+                        children: [
+                          _ClientField(
+                            controller: _name,
+                            label: 'Client Name *',
+                            icon: Icons.person_outline_rounded,
+                            required: true,
+                          ),
+                          const SizedBox(height: 12),
+                          _ClientField(
+                            controller: _company,
+                            label: 'Company Name',
+                            icon: Icons.business_outlined,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _ClientEditorSection(
+                      title: 'Contact Information',
+                      subtitle: 'How to reach this client',
+                      icon: Icons.call_outlined,
+                      child: Column(
+                        children: [
+                          _ClientField(
+                            controller: _mobile,
+                            label: 'Phone Number *',
+                            icon: Icons.phone_outlined,
+                            required: true,
+                            keyboardType: TextInputType.phone,
+                          ),
+                          const SizedBox(height: 12),
+                          _ClientField(
+                            controller: _email,
+                            label: 'Email Address (Optional)',
+                            icon: Icons.mail_outline_rounded,
+                            keyboardType: TextInputType.emailAddress,
+                            validator: (value) {
+                              final email = value?.trim() ?? '';
+                              if (email.isNotEmpty &&
+                                  !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                      .hasMatch(email)) {
+                                return 'Enter a valid email address';
+                              }
+                              return null;
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _ClientEditorSection(
+                      title: 'Address Information',
+                      subtitle: 'Where this client is located',
+                      icon: Icons.location_on_outlined,
+                      child: Column(
+                        children: [
+                          _ClientField(
+                            controller: _address,
+                            label: 'Address *',
+                            icon: Icons.location_on_outlined,
+                            required: true,
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: _ClientField(
+                                  controller: _city,
+                                  label: 'City *',
+                                  icon: Icons.location_city_outlined,
+                                  required: true,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: _state,
+                                  decoration: const InputDecoration(
+                                    hintText: 'State',
+                                    prefixIcon: FtAppIcon(Icons.map_outlined),
+                                  ),
+                                  items: _clientStates
+                                      .map(
+                                        (state) => DropdownMenuItem(
+                                          value: state,
+                                          child: Text(
+                                            state,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (value) =>
+                                      setState(() => _state = value),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _ClientEditorSection(
+                      title: 'Location on Map',
+                      subtitle: 'Pin this location for easier field visits',
+                      icon: Icons.map_outlined,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: SizedBox(
+                              height: 112,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  VisitRouteMap(
+                                    center: _location ??
+                                        const LatLng(12.9716, 77.5946),
+                                    to: _location,
+                                  ),
+                                  if (_location == null)
+                                    const IgnorePointer(
+                                      child: Center(
+                                        child: FtAppIcon(
+                                          Icons.location_on_rounded,
+                                          color: _clientBlue,
+                                          size: 38,
+                                        ),
+                                      ),
+                                    ),
+                                  Positioned(
+                                    right: 10,
+                                    top: 10,
+                                    child: FilledButton.icon(
+                                      onPressed: _busy ? null : _pickLocation,
+                                      icon: const FtAppIcon(Icons.map_outlined,
+                                          size: 17),
+                                      label: Text(
+                                        _location == null
+                                            ? 'Set on Map'
+                                            : 'Change Pin',
+                                      ),
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size(0, 38),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                        backgroundColor: Theme.of(context)
+                                            .colorScheme
+                                            .surface,
+                                        foregroundColor: _clientBlue,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          const Row(
+                            children: [
+                              FtAppIcon(
+                                Icons.info_outline_rounded,
+                                color: _clientBlue,
+                                size: 17,
+                              ),
+                              SizedBox(width: 7),
+                              Expanded(
+                                child: Text(
+                                  'Tap “Set on Map” to pin the client location.',
+                                  style: TextStyle(
+                                    color: premiumFormMuted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              bottomNavigationBar: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : _save,
+                    icon: _busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const FtAppIcon(Icons.save_outlined),
+                    label: Text(_busy ? 'Saving…' : 'Save Client'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      backgroundColor: _clientBlue,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 14),
-                PremiumSectionCard(
-                  title: 'Map & location',
-                  subtitle: 'Save a precise location for client visits.',
-                  icon: Icons.location_on_outlined,
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+const _clientStates = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+];
+
+class _ClientFormHero extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: _clientBorder),
+        ),
+        child: Row(
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Add New Client',
+                    style: TextStyle(
+                      color: _clientInk,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  SizedBox(height: 5),
+                  Text(
+                    'Enter client details to create a profile',
+                    style: TextStyle(
+                      color: _clientMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            FtAppIcon(
+              Icons.apartment_rounded,
+              size: 42,
+              color: _clientBlue,
+            ),
+          ],
+        ),
+      );
+}
+
+class _ClientEditorSection extends StatelessWidget {
+  const _ClientEditorSection({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.child,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: _clientBorder),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x080D2440),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: _clientBlueSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: FtAppIcon(icon, color: _clientBlue, size: 20),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _location == null
-                            ? 'Location is required for client visits.'
-                            : '${_location!.latitude.toStringAsFixed(6)}, '
-                                '${_location!.longitude.toStringAsFixed(6)}',
-                        style: const TextStyle(color: premiumFormMuted),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _useCurrentLocation,
-                        icon: const Icon(Icons.my_location_rounded),
-                        label: const Text('Use current location'),
-                      ),
-                      if (_location != null && _showMap) ...[
-                        const SizedBox(height: 10),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: SizedBox(
-                            height: 240,
-                            child: VisitRouteMap(
-                              center: _location!,
-                              to: _location,
-                              selectingDestination: true,
-                              onDestinationSelected: (point) =>
-                                  setState(() => _location = point),
-                            ),
-                          ),
+                        title,
+                        style: const TextStyle(
+                          color: _clientInk,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
                         ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Tap the map to adjust the saved location.',
-                          style: TextStyle(
-                            color: premiumFormMuted,
-                            fontSize: 12,
-                          ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          color: _clientMuted,
+                          fontSize: 11,
                         ),
-                      ],
+                      ),
                     ],
                   ),
                 ),
               ],
             ),
-          ),
-          bottomNavigationBar: PremiumStickyAction(
-            label: 'Save client',
-            icon: Icons.save_outlined,
-            onPressed: _busy ? null : _save,
-            isLoading: _busy,
-          ),
+            const SizedBox(height: 14),
+            child,
+          ],
         ),
       );
 }
@@ -1394,6 +1994,7 @@ class _ClientField extends StatelessWidget {
     required this.icon,
     this.required = false,
     this.keyboardType,
+    this.validator,
   });
 
   final TextEditingController controller;
@@ -1401,6 +2002,7 @@ class _ClientField extends StatelessWidget {
   final IconData icon;
   final bool required;
   final TextInputType? keyboardType;
+  final FormFieldValidator<String>? validator;
 
   @override
   Widget build(BuildContext context) => TextFormField(
@@ -1408,13 +2010,15 @@ class _ClientField extends StatelessWidget {
         keyboardType: keyboardType,
         textCapitalization: TextCapitalization.words,
         decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: Icon(icon),
+          hintText: label,
+          prefixIcon: FtAppIcon(icon, color: _clientBlue),
         ),
-        validator: required
-            ? (value) =>
-                value == null || value.trim().isEmpty ? 'Enter $label' : null
-            : null,
+        validator: validator ??
+            (required
+                ? (value) => value == null || value.trim().isEmpty
+                    ? 'Enter $label'
+                    : null
+                : null),
       );
 }
 
@@ -1428,12 +2032,12 @@ class _ClientsError extends StatelessWidget {
   Widget build(BuildContext context) => FtCard(
         child: Column(
           children: [
-            const Icon(Icons.cloud_off_outlined, color: Colors.deepOrange),
+            const FtAppIcon(Icons.cloud_off_outlined, color: Colors.deepOrange),
             const SizedBox(height: 8),
             Text(message, textAlign: TextAlign.center),
             TextButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
+              icon: const FtAppIcon(Icons.refresh),
               label: const Text('Try again'),
             ),
           ],
@@ -1451,7 +2055,7 @@ class _ClientsEmpty extends StatelessWidget {
   Widget build(BuildContext context) => FtCard(
         child: Column(
           children: [
-            const Icon(Icons.groups_2_outlined,
+            const FtAppIcon(Icons.groups_2_outlined,
                 size: 32, color: FtTheme.slate700),
             const SizedBox(height: 8),
             Text(

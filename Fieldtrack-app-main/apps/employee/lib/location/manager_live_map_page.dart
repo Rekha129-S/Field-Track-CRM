@@ -111,7 +111,7 @@ class _ManagerLiveMapPageState extends State<ManagerLiveMapPage> {
           IconButton(
             tooltip: 'Refresh locations',
             onPressed: _loadLocations,
-            icon: const Icon(Icons.refresh),
+            icon: const FtAppIcon(Icons.refresh),
           ),
         ],
       ),
@@ -126,7 +126,7 @@ class _ManagerLiveMapPageState extends State<ManagerLiveMapPage> {
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      const FtAppIcon(
                         Icons.groups_rounded,
                         color: FtTheme.emeraldDark,
                       ),
@@ -195,7 +195,9 @@ class _ManagerLiveMapPageState extends State<ManagerLiveMapPage> {
                                           vertical: 4,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: Colors.white,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .surface,
                                           borderRadius:
                                               BorderRadius.circular(8),
                                           boxShadow: const [
@@ -215,7 +217,7 @@ class _ManagerLiveMapPageState extends State<ManagerLiveMapPage> {
                                           ),
                                         ),
                                       ),
-                                      const Icon(
+                                      const FtAppIcon(
                                         Icons.location_on,
                                         color: FtTheme.emerald,
                                         size: 34,
@@ -232,11 +234,13 @@ class _ManagerLiveMapPageState extends State<ManagerLiveMapPage> {
                 ),
               ),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 6),
               child: Text(
                 '© OpenStreetMap contributors',
-                style: TextStyle(color: FtTheme.slate700, fontSize: 12),
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 12),
               ),
             ),
             if (_loading) ...[
@@ -275,7 +279,7 @@ class _ManagerLiveMapPageState extends State<ManagerLiveMapPage> {
                       onTap: () => _showEmployee(employee),
                       leading: const CircleAvatar(
                         backgroundColor: FtTheme.emeraldSoft,
-                        child: Icon(
+                        child: FtAppIcon(
                           Icons.person_pin_circle,
                           color: FtTheme.emeraldDark,
                         ),
@@ -286,7 +290,7 @@ class _ManagerLiveMapPageState extends State<ManagerLiveMapPage> {
                         '${employee.lng.toStringAsFixed(5)} · '
                         '${_updatedAgo(employee.sharedAt)}',
                       ),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const FtAppIcon(Icons.chevron_right),
                     ),
                   ),
                 ),

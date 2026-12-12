@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:ft_core/ft_core.dart';
 import 'package:ft_face/ft_face.dart';
 import 'package:ft_ui/ft_ui.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../home/app_shell.dart';
 
@@ -33,6 +35,7 @@ class _FaceEnrollPageState extends State<FaceEnrollPage> {
   bool _consent = false;
   bool _capturing = false;
   bool _busy = false;
+  bool _canOpenSettings = false;
   String _status = 'Confirm your name, consent, then open the camera.';
   String? _error;
 
@@ -125,6 +128,36 @@ class _FaceEnrollPageState extends State<FaceEnrollPage> {
     );
   }
 
+  Future<void> _openCamera() async {
+    if (_capturing || _busy) return;
+    if (!kIsWeb) {
+      var permission = await Permission.camera.status;
+      if (!permission.isGranted) {
+        permission = await Permission.camera.request();
+      }
+      if (!mounted) return;
+      if (!permission.isGranted) {
+        setState(() {
+          _error = permission.isPermanentlyDenied
+              ? 'Camera access is blocked for FieldTrack. Open app settings, '
+                  'allow Camera, then try again.'
+              : 'FieldTrack needs camera permission to register your face. '
+                  'Allow access and try again.';
+          _canOpenSettings = permission.isPermanentlyDenied;
+        });
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _capturing = true;
+      _error = null;
+      _canOpenSettings = false;
+      _status =
+          'Camera preview opening… then start the guided four-angle scan.';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -148,7 +181,7 @@ class _FaceEnrollPageState extends State<FaceEnrollPage> {
                         color: FtTheme.emeraldSoft,
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(
+                      child: const FtAppIcon(
                         Icons.face_retouching_natural,
                         color: FtTheme.emeraldDark,
                       ),
@@ -166,11 +199,13 @@ class _FaceEnrollPageState extends State<FaceEnrollPage> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Frame your forehead to shoulders inside the guide, then follow the '
                   'front, left, right and up pose prompts. All four angles are '
                   'required; blinking is not required for registration.',
-                  style: TextStyle(color: FtTheme.slate700, height: 1.45),
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      height: 1.45),
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -204,20 +239,23 @@ class _FaceEnrollPageState extends State<FaceEnrollPage> {
                   const SizedBox(height: 10),
                   const LinearProgressIndicator(),
                 ],
+                if (_canOpenSettings) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: openAppSettings,
+                    icon: const FtAppIcon(Icons.settings),
+                    label: const Text('Open app settings'),
+                  ),
+                ],
                 if (!_capturing) ...[
                   const SizedBox(height: 14),
                   FilledButton.icon(
                     onPressed: (_consent || widget.addSamples) &&
                             !_busy &&
                             _name.text.trim().isNotEmpty
-                        ? () => setState(() {
-                              _capturing = true;
-                              _error = null;
-                              _status =
-                                  'Camera preview opening… then start the guided four-angle scan.';
-                            })
+                        ? _openCamera
                         : null,
-                    icon: const Icon(Icons.videocam_rounded),
+                    icon: const FtAppIcon(Icons.videocam_rounded),
                     label: const Text('Open camera'),
                   ),
                 ],

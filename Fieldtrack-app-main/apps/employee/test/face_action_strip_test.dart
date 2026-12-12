@@ -18,8 +18,8 @@ Widget _appWithFaceActions({
         checkedIn: checkedIn,
         statusLabel: checkedIn ? 'Present' : 'Not started',
         statusOk: checkedIn,
-        subtitle: enrolled ? 'Face ready' : 'Register face first.',
-        onRegister: statusAvailable ? () {} : null,
+        subtitle:
+            enrolled ? 'Face ready' : 'Ask your administrator to register.',
         onCheckIn: checkedIn ? null : () {},
         onCheckOut: checkedIn ? () {} : null,
         onRetry: statusAvailable ? null : () {},
@@ -30,10 +30,13 @@ Widget _appWithFaceActions({
 }
 
 void main() {
-  testWidgets('new employees see only face registration', (tester) async {
+  testWidgets('unenrolled employees are directed to an administrator',
+      (tester) async {
     await tester.pumpWidget(_appWithFaceActions(enrolled: false));
 
-    expect(find.text('Register face'), findsOneWidget);
+    expect(find.text('Ask your administrator to register.'), findsOneWidget);
+    expect(find.text('Admin setup required'), findsNothing);
+    expect(find.text('Register face'), findsNothing);
     expect(find.text('Check in'), findsNothing);
     expect(find.text('Check out'), findsNothing);
   });

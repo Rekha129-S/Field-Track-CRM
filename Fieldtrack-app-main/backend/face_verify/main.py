@@ -22,7 +22,13 @@ from auth_jwt import AuthUser, require_manager_access, require_user
 from checkin_rules import too_many_failures, validate_liveness, work_date_ist
 from config import Settings, get_settings
 from face_images import FaceImageError, decode_face_image
-from matching import is_match, min_euclidean_distance, valid_descriptor, valid_descriptors
+from matching import (
+    is_match,
+    min_euclidean_distance,
+    stabilize_enrollment_descriptors,
+    valid_descriptor,
+    valid_descriptors,
+)
 from supabase_store import (
     EmployeeInviteConflict,
     FaceProfileAlreadyEnrolled,
@@ -294,11 +300,24 @@ async def face_enroll(
             f"{len(body.descriptors) if isinstance(body.descriptors, list) else 0})",
         )
 
+    embeddings = body.descriptors
+    if not body.add_samples:
+        embeddings = stabilize_enrollment_descriptors(
+            body.descriptors,
+            settings.match_threshold,
+        )
+        if embeddings is None:
+            raise HTTPException(
+                400,
+                "The four captures could not be confirmed as one face. Keep the "
+                "employee alone in frame and retry all four poses.",
+            )
+
     consent_version = body.consent_version or settings.consent_version
     try:
         result = await db.upsert_enroll(
             user_id=user.user_id,
-            embeddings=body.descriptors,
+            embeddings=embeddings,
             enrollment_photo=capture_image,
             consent_version=consent_version,
             add_samples=body.add_samples,

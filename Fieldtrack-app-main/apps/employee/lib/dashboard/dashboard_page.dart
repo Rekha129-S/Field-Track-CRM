@@ -1,23 +1,23 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:ft_core/ft_core.dart';
 import 'package:ft_face/ft_face.dart';
 import 'package:ft_supabase/ft_supabase.dart';
 import 'package:ft_ui/ft_ui.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../config/app_config.dart';
 import '../attendance/work_photo_check_out_page.dart';
-import '../face/face_enroll_page.dart';
 import '../face/face_checkin_page.dart';
+import '../face/face_service_http_client.dart';
 import '../home/app_shell.dart';
 import '../employee/invite_employee_page.dart';
 import '../employee/manage_worksites_page.dart';
 import '../location/live_location_page.dart';
 import '../location/manager_live_map_page.dart';
 import '../location/live_location_tracker.dart';
+import '../localization/employee_strings.dart';
 import '../modules/clients_page.dart';
 import '../modules/crm_hrm_pages.dart';
 import '../modules/leads_page.dart';
@@ -26,10 +26,19 @@ import '../modules/quotation_page.dart';
 import '../modules/reports_pages.dart';
 import '../profile/profile_page.dart';
 
+const Color _homeBlue = Color(0xFF168DF4);
+
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key, required this.onSignedOut});
+  const DashboardPage({
+    super.key,
+    required this.onSignedOut,
+    required this.onThemePreferenceChanged,
+    required this.onLanguagePreferenceChanged,
+  });
 
   final VoidCallback onSignedOut;
+  final ValueChanged<String> onThemePreferenceChanged;
+  final ValueChanged<String> onLanguagePreferenceChanged;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -57,6 +66,7 @@ class _DashboardPageState extends State<DashboardPage> {
     getAccessToken: () async => FtSupabase.accessToken,
     refreshAccessToken: () async =>
         (await FtSupabase.client.auth.refreshSession()).session?.accessToken,
+    httpClient: createFaceServiceHttpClient(),
   );
 
   @override
@@ -260,8 +270,9 @@ class _DashboardPageState extends State<DashboardPage> {
         builder: (_) => ProfilePage(
           profile: _profile,
           face: _face,
+          onThemePreferenceChanged: widget.onThemePreferenceChanged,
+          onLanguagePreferenceChanged: widget.onLanguagePreferenceChanged,
           onOpenLiveTracking: () => unawaited(_openLiveLocation()),
-          onReplaceFace: _replaceFaceRegistration,
           onOpenNotifications: () => unawaited(
             Navigator.of(context).push(
               MaterialPageRoute(
@@ -330,85 +341,6 @@ class _DashboardPageState extends State<DashboardPage> {
     await _openLiveLocation(checkedInNow: true);
   }
 
-  Future<void> _registerFaceAndCheckIn({
-    required String name,
-    required String employeeCode,
-    required bool requireBlink,
-  }) async {
-    if (!_faceServiceReady()) return;
-    final registered = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => FaceEnrollPage(
-          faceApi: _faceApi,
-          displayName: name,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    if (registered != true) {
-      await _refresh();
-      return;
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Face registration completed. Opening check-in...'),
-      ),
-    );
-    await _openCheckInPage(
-      name: name,
-      employeeCode: employeeCode,
-      requireBlink: requireBlink,
-    );
-  }
-
-  Future<void> _replaceFaceRegistration() async {
-    if (!_faceServiceReady()) return;
-    final replace = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Replace face registration?'),
-        content: const Text(
-          'Your current face template will be removed before you register again. '
-          'If you cancel or registration fails, you will need to register before '
-          'checking in.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    );
-    if (replace != true || !mounted) return;
-
-    final revoked = await _faceApi.revoke();
-    if (!mounted) return;
-    final revokeError = revoked.when<String?>(
-      ok: (_) => null,
-      err: (message) => message,
-    );
-    if (revokeError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text('Could not replace face registration: $revokeError')),
-      );
-      return;
-    }
-
-    await _registerFaceAndCheckIn(
-      name: _profile?.fullName ?? _profile?.email ?? '',
-      employeeCode: _profile?.employeeCode ?? '',
-      requireBlink:
-          AppConfig.shouldRequireCheckInBlink(_face?.requireBlinkDefault),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final isMobile = MediaQuery.sizeOf(context).width < 600;
@@ -466,7 +398,16 @@ class _DashboardPageState extends State<DashboardPage> {
         );
 
     void openHrm() => unawaited(
-          _openModulePage(HrmPage(onOpenProfile: openProfile)),
+          _openModulePage(
+            HrmPage(
+              onOpenProfile: openProfile,
+              onOpenEmployees: canViewLiveEmployees
+                  ? () => unawaited(
+                        _openModulePage(const ManagerLiveMapPage()),
+                      )
+                  : null,
+            ),
+          ),
         );
     void openTasks() => unawaited(_openModulePage(const TasksPage()));
     final checkedIn = _today?.isCheckedIn == true;
@@ -481,31 +422,6 @@ class _DashboardPageState extends State<DashboardPage> {
         : checkedIn
             ? 'Your attendance is active. Visits and tasks are available when needed.'
             : 'Complete face verification and check in to start today’s attendance.';
-    final trackingPoint = _liveTracker.latest;
-    final trackingLabel = switch (_liveTracker.state) {
-      LiveTrackingState.live => 'LIVE',
-      LiveTrackingState.waitingForFix => 'WAITING',
-      LiveTrackingState.blocked => 'BLOCKED',
-      LiveTrackingState.uploadFailed => 'SYNC ERROR',
-      LiveTrackingState.sharingOff => 'OFF',
-      LiveTrackingState.needShift => 'NOT STARTED',
-      LiveTrackingState.off => 'OFF',
-    };
-    final trackingDetail = switch (_liveTracker.state) {
-      LiveTrackingState.live when trackingPoint != null =>
-        'Last GPS fix · ${trackingPoint.lat.toStringAsFixed(5)}, '
-            '${trackingPoint.lng.toStringAsFixed(5)}',
-      LiveTrackingState.live => 'Live location sharing is active.',
-      LiveTrackingState.waitingForFix => 'Waiting for your first GPS fix.',
-      LiveTrackingState.blocked =>
-        _liveTracker.error ?? 'Allow location access to resume tracking.',
-      LiveTrackingState.uploadFailed =>
-        _liveTracker.error ?? 'Your latest GPS fix could not be synced.',
-      LiveTrackingState.sharingOff =>
-        'Turn on location sharing in Profile to resume.',
-      LiveTrackingState.needShift => 'Check in to start live location sharing.',
-      LiveTrackingState.off => 'Location sharing starts during your shift.',
-    };
     final faceActionStrip = FaceActionStrip(
       enrolled: enrolled,
       statusAvailable: faceStatusAvailable,
@@ -523,16 +439,7 @@ class _DashboardPageState extends State<DashboardPage> {
               'unchanged; retry when the service is reachable.'
           : enrolled
               ? name
-              : 'Register face first, then Check in.',
-      onRegister: !faceStatusAvailable
-          ? null
-          : () async {
-              await _registerFaceAndCheckIn(
-                name: name,
-                employeeCode: code,
-                requireBlink: requireCheckInBlink,
-              );
-            },
+              : 'Ask your administrator to register your face before check-in.',
       onRetry: faceStatusAvailable ? null : () => unawaited(_refresh()),
       onCheckIn: !faceStatusAvailable || !enrolled || _today?.checkIn != null
           ? null
@@ -583,6 +490,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ExpensesPage(
               attendanceId: _today?.id,
               expenseDate: _today?.workDate,
+              onOpenProfile: openProfile,
             ),
           ),
         ),
@@ -703,46 +611,29 @@ class _DashboardPageState extends State<DashboardPage> {
     navigateFromDeals = navigateToMainModule;
     navigateFromMore = navigateToMainModule;
 
+    final firstName = name.trim().split(RegExp(r'\s+')).first;
     return Scaffold(
-      backgroundColor: FtTheme.slate50,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        toolbarHeight: 72,
-        backgroundColor: isMobile ? Colors.white : const Color(0xFF10275C),
-        foregroundColor: isMobile ? FtTheme.slate900 : Colors.white,
-        leading: const Padding(
-          padding: EdgeInsets.only(left: 14),
-          child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: FtTheme.emeraldSoft,
-                borderRadius: BorderRadius.all(Radius.circular(12)),
-              ),
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: Icon(
-                  Icons.location_on_rounded,
-                  color: FtTheme.emeraldDark,
-                  size: 25,
+        toolbarHeight: isMobile ? 64 : 68,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        automaticallyImplyLeading: false,
+        leading: isMobile
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(left: 14),
+                child: Center(
+                  child: FtIconSurface(
+                    icon: Icons.location_on_rounded,
+                    size: 40,
+                    iconSize: 24,
+                    radius: 12,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              'Fildo',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20),
-            ),
-            Text(
-              'by OnTym',
-              style: TextStyle(fontSize: 11, color: FtTheme.slate700),
-            ),
-          ],
-        ),
+        title: isMobile ? const _HomeBrandLockup() : const FtBrandTitle(),
         actions: [
           IconButton(
             tooltip: 'Notifications',
@@ -751,7 +642,28 @@ class _DashboardPageState extends State<DashboardPage> {
                 builder: (_) => const NotificationsPage(),
               ),
             ),
-            icon: const Icon(Icons.notifications_none),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  Icons.notifications_none_rounded,
+                  color: Theme.of(context).colorScheme.onSurface,
+                  size: 25,
+                ),
+                Positioned(
+                  right: -2,
+                  top: -1,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEF4444),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           PopupMenuButton<String>(
             tooltip: 'Profile menu',
@@ -766,7 +678,7 @@ class _DashboardPageState extends State<DashboardPage> {
               PopupMenuItem(
                 value: 'profile',
                 child: ListTile(
-                  leading: Icon(Icons.person_outline),
+                  leading: FtAppIcon(Icons.person_outline),
                   title: Text('Profile'),
                   contentPadding: EdgeInsets.zero,
                 ),
@@ -774,7 +686,7 @@ class _DashboardPageState extends State<DashboardPage> {
               PopupMenuItem(
                 value: 'sign_out',
                 child: ListTile(
-                  leading: Icon(Icons.logout),
+                  leading: FtAppIcon(Icons.logout),
                   title: Text('Sign out'),
                   contentPadding: EdgeInsets.zero,
                 ),
@@ -783,13 +695,15 @@ class _DashboardPageState extends State<DashboardPage> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: CircleAvatar(
-                radius: 21,
-                backgroundColor:
-                    isMobile ? FtTheme.emerald : const Color(0xFF7C5CE7),
+                radius: isMobile ? 18 : 21,
+                backgroundColor: Theme.of(context).brightness == Brightness.dark
+                    ? Theme.of(context).colorScheme.surfaceContainerHighest
+                    : const Color(0xFFE5F0FF),
                 child: Text(
                   name.isEmpty ? 'E' : name.substring(0, 1).toUpperCase(),
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -798,130 +712,197 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: 0,
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFE2EAFF),
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        onDestinationSelected: (i) async {
-          final navigator = Navigator.of(context);
-          Widget? page;
-          switch (i) {
-            case 1:
-              if (isMobile) {
-                openLeads();
-                return;
-              } else {
-                page = LeadsPage(
-                  onOpenProfile: openProfile,
-                  onNavigate: navigateFromLeads,
-                );
-              }
-              break;
-            case 2:
-              if (isMobile) {
-                openVisits();
-                return;
-              }
-              await _openLiveLocation();
-              return;
-            case 3:
-              if (isMobile) {
-                openDeals();
-                return;
-              }
-              page = MoreModulesPage(
-                modules: moreModules,
-                onOpenProfile: openProfile,
-                onNavigate: navigateFromMore,
-              );
-              break;
-            case 4:
-              if (isMobile) {
-                openMore();
-                return;
-              }
-              page = MoreModulesPage(
-                modules: moreModules,
-                onOpenProfile: openProfile,
-                onNavigate: navigateFromMore,
-              );
-              break;
-          }
-          if (page == null) return;
-          final route = page;
-          await navigator.push(MaterialPageRoute(builder: (_) => route));
-          if (mounted) await _refresh();
-        },
-        destinations: isMobile
-            ? const [
-                NavigationDestination(
-                    icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home),
-                    label: 'Home'),
-                NavigationDestination(
-                    icon: Icon(Icons.people_outline_rounded),
-                    selectedIcon: Icon(Icons.people_rounded),
-                    label: 'Leads'),
-                NavigationDestination(
-                    icon: Icon(Icons.place_outlined),
-                    selectedIcon: Icon(Icons.place_rounded),
-                    label: 'Visits'),
-                NavigationDestination(
-                    icon: Icon(Icons.handshake_outlined),
-                    selectedIcon: Icon(Icons.handshake_rounded),
-                    label: 'Deals'),
-                NavigationDestination(
-                    icon: Icon(Icons.grid_view_outlined),
-                    selectedIcon: Icon(Icons.grid_view_rounded),
-                    label: 'More'),
-              ]
-            : const [
-                NavigationDestination(
-                    icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home),
-                    label: 'Home'),
-                NavigationDestination(
-                    icon: Icon(Icons.business_center_outlined),
-                    selectedIcon: Icon(Icons.business_center_rounded),
-                    label: 'Leads'),
-                NavigationDestination(
-                    icon: Icon(Icons.location_on_outlined),
-                    selectedIcon: Icon(Icons.location_on_rounded),
-                    label: 'Live Map'),
-                NavigationDestination(
-                    icon: Icon(Icons.more_horiz),
-                    selectedIcon: Icon(Icons.more_horiz_rounded),
-                    label: 'More'),
-              ],
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: isMobile
+              ? const EdgeInsets.fromLTRB(12, 4, 12, 8)
+              : EdgeInsets.zero,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(isMobile ? 25 : 0),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(isMobile ? 25 : 0),
+                border: isMobile
+                    ? Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      )
+                    : Border(
+                        top: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ),
+                boxShadow: isMobile
+                    ? const [
+                        BoxShadow(
+                          color: Color(0x1A2B5B9A),
+                          blurRadius: 18,
+                          offset: Offset(0, 5),
+                        ),
+                      ]
+                    : const [],
+              ),
+              child: NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  indicatorColor:
+                      Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF263B5B)
+                          : const Color(0xFFDCEBFF),
+                  labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                    final selected = states.contains(WidgetState.selected);
+                    return TextStyle(
+                      color: selected
+                          ? Theme.of(context).colorScheme.primary
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    );
+                  }),
+                  iconTheme: WidgetStateProperty.resolveWith((states) {
+                    final selected = states.contains(WidgetState.selected);
+                    return IconThemeData(
+                      color: selected
+                          ? Theme.of(context).colorScheme.primary
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                      size: 23,
+                    );
+                  }),
+                ),
+                child: NavigationBar(
+                  height: isMobile ? 72 : 68,
+                  selectedIndex: 0,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                  onDestinationSelected: (i) async {
+                    final navigator = Navigator.of(context);
+                    Widget? page;
+                    switch (i) {
+                      case 1:
+                        if (isMobile) {
+                          openLeads();
+                          return;
+                        } else {
+                          page = LeadsPage(
+                            onOpenProfile: openProfile,
+                            onNavigate: navigateFromLeads,
+                          );
+                        }
+                        break;
+                      case 2:
+                        if (isMobile) {
+                          openVisits();
+                          return;
+                        }
+                        await _openLiveLocation();
+                        return;
+                      case 3:
+                        if (isMobile) {
+                          openDeals();
+                          return;
+                        }
+                        page = MoreModulesPage(
+                          modules: moreModules,
+                          onOpenProfile: openProfile,
+                          onNavigate: navigateFromMore,
+                        );
+                        break;
+                      case 4:
+                        if (isMobile) {
+                          openMore();
+                          return;
+                        }
+                        page = MoreModulesPage(
+                          modules: moreModules,
+                          onOpenProfile: openProfile,
+                          onNavigate: navigateFromMore,
+                        );
+                        break;
+                    }
+                    if (page == null) return;
+                    final route = page;
+                    await navigator
+                        .push(MaterialPageRoute(builder: (_) => route));
+                    if (mounted) await _refresh();
+                  },
+                  destinations: isMobile
+                      ? const [
+                          NavigationDestination(
+                              icon: Icon(Icons.home_outlined),
+                              selectedIcon: Icon(Icons.home_rounded),
+                              label: 'Home'),
+                          NavigationDestination(
+                              icon: Icon(Icons.people_outline_rounded),
+                              selectedIcon: Icon(Icons.people_rounded),
+                              label: 'Leads'),
+                          NavigationDestination(
+                              icon: Icon(Icons.place_outlined),
+                              selectedIcon: Icon(Icons.place_rounded),
+                              label: 'Visits'),
+                          NavigationDestination(
+                              icon: Icon(Icons.handshake_outlined),
+                              selectedIcon: Icon(Icons.handshake_rounded),
+                              label: 'Deals'),
+                          NavigationDestination(
+                              icon: Icon(Icons.grid_view_outlined),
+                              selectedIcon: Icon(Icons.grid_view_rounded),
+                              label: 'More'),
+                        ]
+                      : const [
+                          NavigationDestination(
+                              icon: Icon(Icons.home_outlined),
+                              selectedIcon: Icon(Icons.home_rounded),
+                              label: 'Home'),
+                          NavigationDestination(
+                              icon: Icon(Icons.business_center_outlined),
+                              selectedIcon: Icon(Icons.business_center_rounded),
+                              label: 'Leads'),
+                          NavigationDestination(
+                              icon: Icon(Icons.location_on_outlined),
+                              selectedIcon: Icon(Icons.location_on_rounded),
+                              label: 'Live Map'),
+                          NavigationDestination(
+                              icon: Icon(Icons.more_horiz),
+                              selectedIcon: Icon(Icons.more_horiz_rounded),
+                              label: 'More'),
+                        ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+          padding: isMobile
+              ? const EdgeInsets.fromLTRB(8, 8, 8, 20)
+              : const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: [
             if (_loading) const LinearProgressIndicator(minHeight: 2),
             if (isMobile) ...[
-              const SizedBox(height: 8),
-              _MobileWelcomeCard(
-                name: _profile?.fullName?.trim().isNotEmpty == true
-                    ? _profile!.fullName!.trim().split(RegExp(r'\s+')).first
-                    : 'there',
-                role: roleLabel,
+              _MobileDashboardGreeting(
+                firstName: firstName,
+                roleLabel: roleLabel,
                 greeting: _greeting(),
-                checkedIn: checkedIn,
-                checkInLabel: _checkInLabel,
-                trackingLive: _liveTracker.isLive,
-                attendanceActions: faceActionStrip,
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
+              _HomeCardShadow(
+                child: _MobileWelcomeCard(
+                  checkedIn: checkedIn,
+                  checkInLabel: _checkInLabel,
+                  trackingLive: _liveTracker.isLive,
+                  attendanceActions: faceActionStrip,
+                ),
+              ),
+              const SizedBox(height: 10),
               _HomeQuickActions(
                 onAddLead: openLeads,
                 onStartVisit: openVisits,
                 onNewQuote: openQuotations,
                 onCreateDeal: openDeals,
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 10),
             ],
             if (!isMobile)
               FtCard(
@@ -930,11 +911,11 @@ class _DashboardPageState extends State<DashboardPage> {
                   children: [
                     CircleAvatar(
                       radius: 25,
-                      backgroundColor: FtTheme.emeraldSoft,
-                      foregroundColor: FtTheme.emeraldDark,
+                      backgroundColor: const Color(0xFFE5F0FF),
+                      foregroundColor: const Color(0xFF1768F2),
                       child: Text(
                         name.isEmpty ? 'E' : name.substring(0, 1).toUpperCase(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w900,
                           fontSize: 18,
                         ),
@@ -947,8 +928,10 @@ class _DashboardPageState extends State<DashboardPage> {
                         children: [
                           Text(
                             'Good ${_greeting()}',
-                            style: const TextStyle(
-                              color: FtTheme.slate700,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                             ),
@@ -957,8 +940,8 @@ class _DashboardPageState extends State<DashboardPage> {
                             name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: FtTheme.navy,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
                             ),
@@ -974,109 +957,87 @@ class _DashboardPageState extends State<DashboardPage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    FtStatusChip(
+                    FtBadge(
                       label: checkedIn ? 'ON FIELD' : 'OFF FIELD',
-                      ok: checkedIn,
+                      tone:
+                          checkedIn ? FtBadgeTone.success : FtBadgeTone.neutral,
+                      icon: checkedIn
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
                     ),
                   ],
                 ),
               ),
             if (!isMobile) const SizedBox(height: 14),
             if (!isMobile)
-              FtCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Face verification & check-in',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        FtStatusChip(
-                          label: !faceStatusAvailable
-                              ? 'Face status unavailable'
-                              : enrolled
-                                  ? 'Face ready'
-                                  : 'Setup needed',
-                          ok: enrolled,
-                        ),
-                      ],
-                    ),
-                    if (code.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        code,
-                        style: const TextStyle(
-                          color: FtTheme.slate700,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    faceActionStrip,
-                  ],
+              FtSectionCard(
+                title: 'Face verification & check-in',
+                icon: Icons.face_retouching_natural_rounded,
+                subtitle: code.isNotEmpty ? code : null,
+                action: FtBadge(
+                  label: !faceStatusAvailable
+                      ? 'Face status unavailable'
+                      : enrolled
+                          ? 'Face ready'
+                          : 'Setup needed',
+                  tone: !faceStatusAvailable
+                      ? FtBadgeTone.neutral
+                      : enrolled
+                          ? FtBadgeTone.success
+                          : FtBadgeTone.warning,
+                  icon: !faceStatusAvailable
+                      ? Icons.cloud_off_rounded
+                      : enrolled
+                          ? Icons.verified_rounded
+                          : Icons.pending_rounded,
                 ),
+                child: faceActionStrip,
               ),
             if (!isMobile) ...[
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Your modules',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
+              const SizedBox(height: 18),
+              FtSectionHeading(
+                title: 'Your modules',
+                action: TextButton(
+                  onPressed: () => unawaited(_openModulePage(
+                    MoreModulesPage(
+                      modules: moreModules,
+                      onOpenProfile: openProfile,
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () => unawaited(_openModulePage(
-                      MoreModulesPage(
-                        modules: moreModules,
-                        onOpenProfile: openProfile,
-                      ),
-                    )),
-                    child: const Text('View all'),
-                  ),
-                ],
+                  )),
+                  child: const Text('View all'),
+                ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 12),
               _DashboardShortcutGrid(
                 shortcuts: [
                   _DashboardShortcut(
                     label: 'Leads',
-                    icon: Icons.business_center_outlined,
+                    icon: Icons.business_center_rounded,
                     onTap: openLeads,
                   ),
                   _DashboardShortcut(
                     label: 'Clients',
-                    icon: Icons.groups_2_outlined,
+                    icon: Icons.groups_2_rounded,
                     onTap: openClients,
                   ),
                   _DashboardShortcut(
                     label: 'Visits',
-                    icon: Icons.route_outlined,
+                    icon: Icons.route_rounded,
                     onTap: openVisits,
                   ),
                   _DashboardShortcut(
                     label: 'Quotations',
-                    icon: Icons.request_quote_outlined,
+                    icon: Icons.request_quote_rounded,
                     onTap: openQuotations,
                   ),
                   _DashboardShortcut(
                     label: 'HRM',
-                    icon: Icons.calendar_month_outlined,
+                    icon: Icons.calendar_month_rounded,
                     onTap: openHrm,
                   ),
                   _DashboardShortcut(
                     label: 'Tasks',
-                    icon: Icons.task_alt_outlined,
+                    icon: Icons.task_alt_rounded,
                     onTap: openTasks,
                   ),
                 ],
@@ -1084,93 +1045,96 @@ class _DashboardPageState extends State<DashboardPage> {
               const SizedBox(height: 18),
             ],
             if (isMobile)
-              _TodaySummaryCard(
-                loading: _summaryLoading,
-                leadCount:
-                    _summaryError == null ? '${_leadSummary.length}' : '—',
-                visitCount:
-                    _summaryError == null ? '${_todayVisits.length}' : '—',
-                quoteCount:
-                    _summaryError == null ? '${_quotationSummary.length}' : '—',
-                hasError: _summaryError != null,
-                onViewDetails: openCrm,
+              _HomeCardShadow(
+                child: _TodaySummaryCard(
+                  loading: _summaryLoading,
+                  leadCount:
+                      _summaryError == null ? '${_leadSummary.length}' : '—',
+                  visitCount:
+                      _summaryError == null ? '${_todayVisits.length}' : '—',
+                  quoteCount: _summaryError == null
+                      ? '${_quotationSummary.length}'
+                      : '—',
+                  hasError: _summaryError != null,
+                  onViewDetails: openCrm,
+                ),
               ),
             if (isMobile) const SizedBox(height: 14),
             if (!isMobile)
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Today’s summary',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                  ),
-                  Chip(
-                    avatar: const Icon(Icons.calendar_month, size: 18),
-                    label: Text(
-                      MaterialLocalizations.of(context)
-                          .formatMediumDate(DateTime.now()),
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    backgroundColor: Colors.white,
-                    side: const BorderSide(color: Color(0xFFE2E8F0)),
-                  ),
-                ],
+              FtSectionHeading(
+                title: 'Today’s summary',
+                action: FtBadge(
+                  label: MaterialLocalizations.of(context)
+                      .formatMediumDate(DateTime.now()),
+                  tone: FtBadgeTone.neutral,
+                  icon: Icons.calendar_month_rounded,
+                ),
               ),
-            if (!isMobile) const SizedBox(height: 10),
+            if (!isMobile) const SizedBox(height: 12),
             if (!isMobile)
-              GridView.count(
-                crossAxisCount: isMobile ? 2 : 4,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: isMobile ? 1.3 : 1.55,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  _HomeMetricCard(
-                    icon: Icons.fact_check_outlined,
-                    label: 'Attendance',
-                    accent: const Color(0xFF2563EB),
-                    value: _attendanceLabel,
-                    detail: _today?.isCheckedIn == true
-                        ? 'Shift in progress'
-                        : 'Today’s status',
-                  ),
-                  _HomeMetricCard(
-                    icon: Icons.schedule,
-                    label: 'Hours today',
-                    accent: const Color(0xFF1686C9),
-                    value: _hoursToday,
-                    detail: _today?.checkIn == null
-                        ? 'Starts at check-in'
-                        : _today?.isCheckedOut == true
-                            ? 'Completed shift'
-                            : 'Live since check-in',
-                  ),
-                  _HomeMetricCard(
-                    icon: Icons.event_available_outlined,
-                    label: 'Leave',
-                    accent: const Color(0xFF7C5CE7),
-                    value: _pendingLeaveCount?.toString() ?? '—',
-                    detail: _leaveError != null
-                        ? 'Unable to load'
-                        : _pendingLeaveCount == 0
-                            ? 'No pending requests'
-                            : 'Pending requests',
-                    onTap: _openLeave,
-                  ),
-                  _HomeMetricCard(
-                    icon: Icons.login,
-                    label: 'Check-in time',
-                    accent: const Color(0xFFF59E0B),
-                    value: _checkInLabel,
-                    detail: _today?.checkIn == null
-                        ? 'Not checked in'
-                        : 'Local time',
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = constraints.maxWidth >= 1040
+                      ? 4
+                      : constraints.maxWidth >= 720
+                          ? 3
+                          : 2;
+                  final tiles = <Widget>[
+                    FtMetricTile(
+                      icon: Icons.fact_check_rounded,
+                      label: 'Attendance',
+                      accent: const Color(0xFF2563EB),
+                      value: _attendanceLabel,
+                      detail: _today?.isCheckedIn == true
+                          ? 'Shift in progress'
+                          : 'Today’s status',
+                    ),
+                    FtMetricTile(
+                      icon: Icons.schedule_rounded,
+                      label: 'Hours today',
+                      accent: const Color(0xFF0D9488),
+                      value: _hoursToday,
+                      detail: _today?.checkIn == null
+                          ? 'Starts at check-in'
+                          : _today?.isCheckedOut == true
+                              ? 'Completed shift'
+                              : 'Live since check-in',
+                    ),
+                    FtMetricTile(
+                      icon: Icons.event_available_rounded,
+                      label: 'Leave',
+                      accent: FtTheme.violet,
+                      value: _pendingLeaveCount?.toString() ?? '—',
+                      detail: _leaveError != null
+                          ? 'Unable to load'
+                          : _pendingLeaveCount == 0
+                              ? 'No pending requests'
+                              : 'Pending requests',
+                      onTap: _openLeave,
+                    ),
+                    FtMetricTile(
+                      icon: Icons.login_rounded,
+                      label: 'Check-in time',
+                      accent: FtTheme.warning,
+                      value: _checkInLabel,
+                      detail: _today?.checkIn == null
+                          ? 'Not checked in'
+                          : 'Local time',
+                    ),
+                  ];
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: tiles.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                      mainAxisExtent: 152,
+                    ),
+                    itemBuilder: (context, index) => tiles[index],
+                  );
+                },
               ),
             if (isMobile)
               _TodayPlanCard(
@@ -1179,26 +1143,21 @@ class _DashboardPageState extends State<DashboardPage> {
                 error: _summaryError,
                 onViewAll: openVisits,
               ),
-            if (isMobile) const SizedBox(height: 12),
+            if (isMobile) const SizedBox(height: 14),
             if (!isMobile)
               FtCard(
                 child: Row(
                   children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: FtTheme.emeraldSoft,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(
-                        checkedOut
-                            ? Icons.check_circle_outline_rounded
-                            : checkedIn
-                                ? Icons.work_outline_rounded
-                                : Icons.play_arrow_rounded,
-                        color: FtTheme.emeraldDark,
-                      ),
+                    FtIconSurface(
+                      icon: checkedOut
+                          ? Icons.check_circle_rounded
+                          : checkedIn
+                              ? Icons.work_rounded
+                              : Icons.play_arrow_rounded,
+                      size: 44,
+                      iconSize: 24,
+                      radius: 14,
+                      color: FtTheme.emeraldDark,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -1210,13 +1169,15 @@ class _DashboardPageState extends State<DashboardPage> {
                             style: Theme.of(context)
                                 .textTheme
                                 .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                                ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             '$planTitle. $planDetail',
-                            style: const TextStyle(
-                              color: FtTheme.slate700,
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                               height: 1.4,
                             ),
                           ),
@@ -1226,27 +1187,15 @@ class _DashboardPageState extends State<DashboardPage> {
                   ],
                 ),
               ),
-            if (isMobile) ...[
-              const SizedBox(height: 12),
-              _TrackingBanner(
-                status: trackingLabel,
-                detail: trackingDetail,
-                onTap: _openLiveLocation,
-                child: trackingPoint == null
-                    ? null
-                    : _DashboardMapPreview(
-                        latitude: trackingPoint.lat,
-                        longitude: trackingPoint.lng,
-                      ),
-              ),
-            ],
             if (_error != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               FtCard(
+                accentColor: FtTheme.warning,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.info_outline, color: Color(0xFFB45309)),
+                    const FtAppIcon(Icons.info_outline_rounded,
+                        color: Color(0xFFB45309)),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -1320,18 +1269,12 @@ class _DashboardShortcutGrid extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: FtTheme.emeraldSoft,
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          child: Icon(
-                            shortcut.icon,
-                            color: FtTheme.emeraldDark,
-                            size: 22,
-                          ),
+                        FtIconSurface(
+                          icon: shortcut.icon,
+                          size: 40,
+                          iconSize: 22,
+                          radius: 13,
+                          color: FtTheme.emeraldDark,
                         ),
                         const SizedBox(height: 7),
                         Text(
@@ -1339,8 +1282,8 @@ class _DashboardShortcutGrid extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: FtTheme.slate900,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
@@ -1356,184 +1299,292 @@ class _DashboardShortcutGrid extends StatelessWidget {
       );
 }
 
-class _DashboardMapPreview extends StatelessWidget {
-  const _DashboardMapPreview({
-    required this.latitude,
-    required this.longitude,
-  });
+class _HomeCardShadow extends StatelessWidget {
+  const _HomeCardShadow({required this.child});
 
-  final double latitude;
-  final double longitude;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final location = LatLng(latitude, longitude);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(FtTheme.controlRadius),
-      child: SizedBox(
-        height: 150,
-        child: FlutterMap(
-          options: MapOptions(initialCenter: location, initialZoom: 14),
-          children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'app.fieldtrack.employee',
-            ),
-            MarkerLayer(
-              markers: [
-                Marker(
-                  point: location,
-                  width: 42,
-                  height: 42,
-                  child: const Icon(
-                    Icons.location_on_rounded,
-                    color: FtTheme.emeraldDark,
-                    size: 38,
-                  ),
-                ),
-              ],
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x1B4D7BBD),
+              blurRadius: 18,
+              offset: Offset(0, 5),
             ),
           ],
         ),
-      ),
+        child: child,
+      );
+}
+
+class _HomeBrandLockup extends StatelessWidget {
+  const _HomeBrandLockup();
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: _homeBlue,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.location_on_rounded,
+              color: Colors.white,
+              size: 27,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Fildo',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 21,
+                  height: 1.05,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              Text(
+                'by OnTym',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                  height: 1.15,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+}
+
+class _MobileDashboardGreeting extends StatelessWidget {
+  const _MobileDashboardGreeting({
+    required this.firstName,
+    required this.roleLabel,
+    required this.greeting,
+  });
+
+  final String firstName;
+  final String roleLabel;
+  final String greeting;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 90,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(painter: _DashboardGreetingPainter()),
+            ),
+            Positioned(
+              left: 5,
+              top: 20,
+              width: MediaQuery.sizeOf(context).width * .61,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Good ${_capitalize(greeting)}, '
+                    '${_capitalize(firstName.toLowerCase())} 👋',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 20,
+                      height: 1.08,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -.45,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.calendar_month_rounded,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          roleLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Positioned(
+              right: 41,
+              top: 7,
+              child: Icon(
+                Icons.location_on_rounded,
+                color: _homeBlue,
+                size: 62,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  String _capitalize(String value) =>
+      value.isEmpty ? value : '${value[0].toUpperCase()}${value.substring(1)}';
+}
+
+class _DashboardGreetingPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final background = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFF9FCFF), Color(0xFFE7F2FF)],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, background);
+
+    final skyline = Paint()..color = const Color(0xFFCFE3FA);
+    final buildings = [
+      Rect.fromLTWH(size.width * .58, size.height * .57, 21, size.height * .43),
+      Rect.fromLTWH(size.width * .65, size.height * .38, 28, size.height * .62),
+      Rect.fromLTWH(size.width * .75, size.height * .52, 19, size.height * .48),
+      Rect.fromLTWH(size.width * .84, size.height * .31, 31, size.height * .69),
+      Rect.fromLTWH(size.width * .95, size.height * .48, 23, size.height * .52),
+    ];
+    for (final building in buildings) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(building, const Radius.circular(4)),
+        skyline,
+      );
+    }
+
+    final terrain = ui.Path()
+      ..moveTo(size.width * .37, size.height)
+      ..quadraticBezierTo(
+        size.width * .58,
+        size.height * .58,
+        size.width * .76,
+        size.height * .86,
+      )
+      ..quadraticBezierTo(
+        size.width * .88,
+        size.height * .98,
+        size.width,
+        size.height * .63,
+      )
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(terrain, Paint()..color = const Color(0xFFD8EAFF));
+
+    final route = ui.Path()
+      ..moveTo(size.width * .48, size.height * .85)
+      ..cubicTo(
+        size.width * .67,
+        size.height * .55,
+        size.width * .77,
+        size.height * 1.02,
+        size.width * .95,
+        size.height * .68,
+      );
+    canvas.drawPath(
+      route,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
     );
   }
+
+  @override
+  bool shouldRepaint(covariant _DashboardGreetingPainter oldDelegate) => false;
 }
 
 class _MobileWelcomeCard extends StatelessWidget {
   const _MobileWelcomeCard({
-    required this.name,
-    required this.role,
-    required this.greeting,
     required this.checkedIn,
     required this.checkInLabel,
     required this.trackingLive,
     required this.attendanceActions,
   });
 
-  final String name;
-  final String role;
-  final String greeting;
   final bool checkedIn;
   final String checkInLabel;
   final bool trackingLive;
   final Widget attendanceActions;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
-          ),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Stack(
+  Widget build(BuildContext context) => FtCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
           children: [
-            Positioned(
-              right: 0,
-              top: 2,
-              child: Icon(
-                Icons.location_on_rounded,
-                size: 42,
-                color: Colors.white.withValues(alpha: .42),
+            const _DashboardIconBadge(
+              icon: Icons.center_focus_strong_rounded,
+              size: 48,
+              iconSize: 30,
+              radius: 14,
+              color: Color(0xFF14B86C),
+              background: Color(0xFFE5F9EF),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    checkedIn ? 'You are Checked In' : 'Ready to Check In',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    checkedIn
+                        ? 'Since $checkInLabel'
+                        : trackingLive
+                            ? 'Location is available'
+                            : 'Face verification required',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Good ${_capitalize(greeting)}, $name 👋',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  role,
-                  style: const TextStyle(
-                    color: Color(0xFFE0EAFF),
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x1A102744),
-                        blurRadius: 16,
-                        offset: Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: const BoxDecoration(
-                              color: FtTheme.successSoft,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.location_on_rounded,
-                              color: FtTheme.success,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  checkedIn
-                                      ? 'You’re Checked In'
-                                      : 'Ready to check in',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xFF15803D),
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                Text(
-                                  checkedIn
-                                      ? 'Since $checkInLabel'
-                                      : trackingLive
-                                          ? 'Location is available'
-                                          : 'Face verification required',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: FtTheme.slate700,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          attendanceActions,
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            Container(
+              width: 1,
+              height: 48,
+              margin: const EdgeInsets.symmetric(horizontal: 8),
+              color: FtTheme.border,
             ),
+            attendanceActions,
           ],
         ),
       );
@@ -1557,42 +1608,44 @@ class _HomeQuickActions extends StatelessWidget {
     final actions = [
       (
         label: 'Add Lead',
-        icon: Icons.people_alt_outlined,
+        icon: Icons.people_alt_rounded,
         color: const Color(0xFFDBEAFE),
         foreground: const Color(0xFF1D4ED8),
         onTap: onAddLead,
       ),
       (
         label: 'Start Visit',
-        icon: Icons.location_on_outlined,
+        icon: Icons.location_on_rounded,
         color: const Color(0xFFEDE9FE),
         foreground: const Color(0xFF7C3AED),
         onTap: onStartVisit,
       ),
       (
         label: 'New Quote',
-        icon: Icons.description_outlined,
+        icon: Icons.description_rounded,
         color: const Color(0xFFFEF3C7),
         foreground: const Color(0xFFD97706),
         onTap: onNewQuote,
       ),
       (
         label: 'Create Deal',
-        icon: Icons.handshake_outlined,
+        icon: Icons.handshake_rounded,
         color: const Color(0xFFDCFCE7),
         foreground: const Color(0xFF16A34A),
         onTap: onCreateDeal,
       ),
     ];
     return SizedBox(
-      height: 100,
+      width: double.infinity,
+      height: 84,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var index = 0; index < actions.length; index++) ...[
             if (index > 0) const SizedBox(width: 8),
             Expanded(
               child: _HomeQuickActionTile(
-                label: actions[index].label,
+                label: employeeText(context, actions[index].label),
                 icon: actions[index].icon,
                 color: actions[index].color,
                 foreground: actions[index].foreground,
@@ -1622,31 +1675,54 @@ class _HomeQuickActionTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: color,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 9),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: foreground, size: 24),
-                const SizedBox(height: 7),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: FtTheme.slate900,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE8EDF5)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0C27395B),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox.expand(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(icon, size: 17, color: foreground),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 5),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1672,14 +1748,25 @@ class _TodaySummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FtCard(
+        padding: const EdgeInsets.all(10),
         child: Column(
           children: [
             Row(
               children: [
-                const Expanded(
+                const _DashboardIconBadge(
+                  icon: Icons.bar_chart_rounded,
+                  size: 32,
+                  iconSize: 22,
+                  radius: 13,
+                  color: _homeBlue,
+                  background: Color(0xFFE1EFFF),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
                   child: Text(
-                    'Today’s Summary',
+                    employeeText(context, 'Today’s Summary'),
                     style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 17,
                       fontWeight: FontWeight.w900,
                     ),
@@ -1690,19 +1777,23 @@ class _TodaySummaryCard extends StatelessWidget {
                   iconAlignment: IconAlignment.end,
                   icon: const Icon(Icons.arrow_forward_rounded, size: 17),
                   label: const Text('View Details'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: _homeBlue,
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
                   child: _SummaryValue(
                     label: 'Leads',
                     value: loading ? '…' : leadCount,
-                    icon: Icons.people_alt_outlined,
-                    tint: const Color(0xFFDBEAFE),
-                    foreground: const Color(0xFF1D4ED8),
+                    icon: Icons.people_alt_rounded,
+                    tint: const Color(0xFFE3F2FF),
+                    foreground: const Color(0xFF168DF4),
                   ),
                 ),
                 const _SummaryDivider(),
@@ -1710,8 +1801,8 @@ class _TodaySummaryCard extends StatelessWidget {
                   child: _SummaryValue(
                     label: 'Visits',
                     value: loading ? '…' : visitCount,
-                    icon: Icons.location_on_outlined,
-                    tint: const Color(0xFFEDE9FE),
+                    icon: Icons.location_on_rounded,
+                    tint: const Color(0xFFF0E9FF),
                     foreground: const Color(0xFF7C3AED),
                   ),
                 ),
@@ -1720,35 +1811,67 @@ class _TodaySummaryCard extends StatelessWidget {
                   child: _SummaryValue(
                     label: 'Quotes',
                     value: loading ? '…' : quoteCount,
-                    icon: Icons.description_outlined,
-                    tint: const Color(0xFFFEF3C7),
-                    foreground: const Color(0xFFD97706),
+                    icon: Icons.description_rounded,
+                    tint: const Color(0xFFFFF3D8),
+                    foreground: const Color(0xFFF2A900),
                   ),
                 ),
                 const _SummaryDivider(),
                 const Expanded(
                   child: _SummaryValue(
                     label: 'Deals',
-                    value: '—',
-                    icon: Icons.handshake_outlined,
-                    tint: Color(0xFFDCFCE7),
-                    foreground: Color(0xFF16A34A),
+                    value: '0',
+                    icon: Icons.handshake_rounded,
+                    tint: Color(0xFFE4F9ED),
+                    foreground: Color(0xFF20B96B),
                   ),
                 ),
               ],
             ),
             if (hasError) ...[
               const SizedBox(height: 8),
-              const Align(
+              Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Some CRM totals could not be loaded.',
-                  style: TextStyle(color: FtTheme.slate700, fontSize: 11),
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 11),
                 ),
               ),
             ],
           ],
         ),
+      );
+}
+
+class _DashboardIconBadge extends StatelessWidget {
+  const _DashboardIconBadge({
+    required this.icon,
+    required this.size,
+    required this.iconSize,
+    required this.radius,
+    required this.color,
+    required this.background,
+  });
+
+  final IconData icon;
+  final double size;
+  final double iconSize;
+  final double radius;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        alignment: Alignment.center,
+        child: Icon(icon, size: iconSize, color: color),
       );
 }
 
@@ -1770,14 +1893,13 @@ class _SummaryValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: tint,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: foreground, size: 18),
+          _DashboardIconBadge(
+            icon: icon,
+            size: 30,
+            iconSize: 20,
+            radius: 10,
+            color: foreground,
+            background: tint,
           ),
           const SizedBox(width: 6),
           Expanded(
@@ -1797,9 +1919,9 @@ class _SummaryValue extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
-                    color: FtTheme.slate700,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1816,7 +1938,7 @@ class _SummaryDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         width: 1,
-        height: 42,
+        height: 36,
         color: FtTheme.border,
         margin: const EdgeInsets.symmetric(horizontal: 4),
       );
@@ -1844,288 +1966,326 @@ class _TodayPlanCard extends StatelessWidget {
         return firstTime.compareTo(secondTime);
       });
     final visibleVisits = ordered.take(3).toList();
-    return FtCard(
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Today’s Plan (${loading ? '…' : visits.length})',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF168DF4), Color(0xFF5575F7)],
+        ),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x333C72D9),
+            blurRadius: 18,
+            offset: Offset(0, 7),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.calendar_month_rounded,
+                    color: _homeBlue,
+                    size: 25,
                   ),
                 ),
-              ),
-              TextButton(
-                onPressed: onViewAll,
-                child: const Text('View All →'),
-              ),
-            ],
-          ),
-          if (loading && visits.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (visits.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Text(
-                error == null
-                    ? 'No customer visits recorded today.'
-                    : 'Today’s visits are unavailable.',
-                style: const TextStyle(color: FtTheme.slate700),
-              ),
-            )
-          else
-            ...List.generate(visibleVisits.length, (index) {
-              final visit = visibleVisits[index];
-              final completed = visit.checkOut != null;
-              final place = visit.toPlaceName.trim().isNotEmpty
-                  ? visit.toPlaceName.trim()
-                  : visit.toPlaceAddress.trim().isNotEmpty
-                      ? visit.toPlaceAddress.trim()
-                      : visit.distributorName;
-              return InkWell(
-                onTap: onViewAll,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 72,
-                        child: Text(
-                          _formatHomeClock(visit.checkIn),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    '${employeeText(context, 'Today’s Plan')} (${loading ? '…' : visits.length})',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: onViewAll,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                  ),
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                  label: const Text('View All'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (loading && visits.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(22),
+                child: Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                ),
+              )
+            else if (visits.isEmpty)
+              _EmptyTodayPlan(
+                hasError: error != null,
+                onPlanVisit: onViewAll,
+              )
+            else
+              ...List.generate(visibleVisits.length, (index) {
+                final visit = visibleVisits[index];
+                final completed = visit.checkOut != null;
+                final place = visit.toPlaceName.trim().isNotEmpty
+                    ? visit.toPlaceName.trim()
+                    : visit.toPlaceAddress.trim().isNotEmpty
+                        ? visit.toPlaceAddress.trim()
+                        : visit.distributorName;
+                return InkWell(
+                  onTap: onViewAll,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 66,
+                          child: Text(
+                            _formatHomeClock(visit.checkIn),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
-                      ),
-                      SizedBox(
-                        width: 22,
-                        height: 58,
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 18,
-                              height: 18,
-                              decoration: BoxDecoration(
-                                color: completed
-                                    ? const Color(0xFF2563EB)
-                                    : Colors.white,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: const Color(0xFF2563EB),
-                                  width: 2,
-                                ),
-                              ),
-                              child: completed
-                                  ? const Icon(
-                                      Icons.check,
-                                      color: Colors.white,
-                                      size: 12,
-                                    )
-                                  : null,
-                            ),
-                            if (index < visibleVisits.length - 1)
-                              Expanded(
-                                child: Center(
-                                  child: Container(
+                        SizedBox(
+                          width: 20,
+                          height: 56,
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 17,
+                                height: 17,
+                                decoration: BoxDecoration(
+                                  color: completed
+                                      ? Colors.white
+                                      : Colors.transparent,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
                                     width: 2,
-                                    color: const Color(0xFFD8E2F2),
                                   ),
                                 ),
+                                child: completed
+                                    ? const FtAppIcon(
+                                        Icons.check,
+                                        color: FtTheme.emerald,
+                                        size: 12,
+                                      )
+                                    : null,
                               ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              visit.distributorName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w800),
-                            ),
-                            Text(
-                              'Customer visit · $place',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: FtTheme.slate700,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: completed
-                              ? const Color(0xFFDCFCE7)
-                              : const Color(0xFFE0F2FE),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          completed ? 'Completed' : 'In progress',
-                          style: TextStyle(
-                            color: completed
-                                ? const Color(0xFF15803D)
-                                : const Color(0xFF0369A1),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
+                              if (index < visibleVisits.length - 1)
+                                Expanded(
+                                  child: Center(
+                                    child: Container(
+                                      width: 2,
+                                      color:
+                                          Colors.white.withValues(alpha: .55),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                visit.distributorName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text(
+                                'Customer visit · $place',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: .84),
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .2),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            completed ? 'Completed' : 'In progress',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            }),
-        ],
+                );
+              }),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _TrackingBanner extends StatelessWidget {
-  const _TrackingBanner({
-    required this.status,
-    required this.detail,
-    required this.onTap,
-    this.child,
+class _EmptyTodayPlan extends StatelessWidget {
+  const _EmptyTodayPlan({
+    required this.hasError,
+    required this.onPlanVisit,
   });
 
-  final String status;
-  final String detail;
-  final VoidCallback onTap;
-  final Widget? child;
+  final bool hasError;
+  final VoidCallback onPlanVisit;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEAF3FF),
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          const Icon(
-                            Icons.route_rounded,
-                            color: Color(0xFF93B9F5),
-                            size: 32,
-                          ),
-                          Positioned(
-                            right: 7,
-                            top: 4,
-                            child: Icon(
-                              Icons.location_on_rounded,
-                              color: status == 'LIVE'
-                                  ? FtTheme.success
-                                  : FtTheme.emerald,
-                              size: 25,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Field Tracking, Simplified',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Row(
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: status == 'LIVE'
-                                      ? FtTheme.success
-                                      : const Color(0xFF94A3B8),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              Expanded(
-                                child: Text(
-                                  detail,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: FtTheme.slate700,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        color: FtTheme.emerald,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.arrow_forward_rounded,
-                        color: Colors.white,
-                        size: 23,
-                      ),
-                    ),
-                  ],
-                ),
-                if (child != null) ...[
-                  const SizedBox(height: 10),
-                  child!,
-                ],
-              ],
+  Widget build(BuildContext context) => SizedBox(
+        height: 90,
+        child: Row(
+          children: [
+            const Expanded(
+              child: Center(child: _PlanIllustration()),
             ),
-          ),
+            Container(
+              width: 1,
+              height: 82,
+              color: Colors.white.withValues(alpha: .45),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              flex: 2,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasError
+                        ? 'Today’s visits are unavailable.'
+                        : 'No customer visits recorded today.',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: onPlanVisit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.surface,
+                      foregroundColor: _homeBlue,
+                      minimumSize: const Size.fromHeight(38),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      shape: const StadiumBorder(),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 21),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Plan a Visit',
+                        maxLines: 1,
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       );
 }
 
-String _capitalize(String value) =>
-    value.isEmpty ? value : '${value[0].toUpperCase()}${value.substring(1)}';
+class _PlanIllustration extends StatelessWidget {
+  const _PlanIllustration();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 110,
+        height: 90,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned(
+              bottom: 4,
+              child: Container(
+                width: 88,
+                height: 62,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(15),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x33334A8B),
+                      blurRadius: 8,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Positioned(
+              top: 2,
+              child: Icon(
+                Icons.event_note_rounded,
+                color: Color(0xFF168DF4),
+                size: 62,
+              ),
+            ),
+            const Positioned(
+              right: 2,
+              bottom: 0,
+              child: Icon(
+                Icons.calendar_month_rounded,
+                color: Color(0xFF9BCBFF),
+                size: 42,
+              ),
+            ),
+            const Positioned(
+              left: 2,
+              bottom: 13,
+              child: Icon(
+                Icons.eco_rounded,
+                color: Color(0xFF72E1A3),
+                size: 22,
+              ),
+            ),
+          ],
+        ),
+      );
+}
 
 String _formatHomeClock(String value) {
   final time = DateTime.tryParse(value)?.toLocal();
@@ -2159,7 +2319,7 @@ class _HomeMetricCard extends StatelessWidget {
       side: const BorderSide(color: FtTheme.border),
     );
     return Material(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       shape: shape,
       child: InkWell(
         onTap: onTap,
@@ -2179,7 +2339,7 @@ class _HomeMetricCard extends StatelessWidget {
                       color: accent.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: Icon(icon, size: 22, color: accent),
+                    child: FtAppIcon(icon, size: 22, color: accent),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -2187,8 +2347,8 @@ class _HomeMetricCard extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: FtTheme.slate700,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.w600,
                         fontSize: 13,
                       ),
@@ -2203,14 +2363,16 @@ class _HomeMetricCard extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.3,
-                      color: FtTheme.slate900,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
               ),
               Text(
                 detail,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: FtTheme.slate700, fontSize: 11),
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 11),
               ),
             ],
           ),

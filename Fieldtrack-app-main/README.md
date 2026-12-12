@@ -27,7 +27,12 @@ psql "$DATABASE_URL" -f supabase/migrations/202612010002_face_enrollment_photo_s
 psql "$DATABASE_URL" -f supabase/migrations/202612020002_remove_sample_seed_and_attendance_reset.sql
 psql "$DATABASE_URL" -f supabase/migrations/202612040001_50m_worksite_customer_geofence.sql
 psql "$DATABASE_URL" -f supabase/migrations/202612040003_optional_worksite_attendance.sql
+psql "$DATABASE_URL" -f supabase/migrations/202612100001_scheduled_customer_visits.sql
 ```
+
+The scheduled customer visit migration is required for Add Visit, scheduled visit
+listing, cancellation, and starting a scheduled visit. Apply it before using
+those features in an existing Supabase project.
 
 The geofence migration supports optional employee worksite assignments. Check-in
 and check-out always capture valid GPS; an assigned active worksite additionally

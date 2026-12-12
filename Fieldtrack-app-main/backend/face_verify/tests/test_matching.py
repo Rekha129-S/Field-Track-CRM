@@ -14,6 +14,7 @@ from matching import (  # noqa: E402
     DESCRIPTOR_DIM,
     is_match,
     min_euclidean_distance,
+    stabilize_enrollment_descriptors,
     valid_descriptor,
     valid_descriptors,
 )
@@ -83,3 +84,48 @@ def test_min_over_multiple_enrolled():
 
 def test_empty_enrolled_is_inf():
     assert math.isinf(min_euclidean_distance(_vec(1), []))
+
+
+def test_enrollment_replaces_one_outlier_using_three_samples_including_front():
+    def embedding(angle: float) -> list[float]:
+        return [math.cos(angle), math.sin(angle)] + [0.0] * 126
+
+    descriptors = [
+        embedding(0.0),
+        embedding(0.1),
+        embedding(-0.1),
+        embedding(math.pi / 2),
+    ]
+
+    result = stabilize_enrollment_descriptors(descriptors, 0.65)
+
+    assert result is not None
+    assert len(result) == 4
+    assert result[0] == descriptors[0]
+    assert result[3] != descriptors[3]
+    assert max(
+        math.dist(result[i], result[j])
+        for i in range(len(result))
+        for j in range(i + 1, len(result))
+    ) <= 0.65
+
+
+def test_enrollment_rejects_split_groups_or_a_front_outlier():
+    def embedding(angle: float) -> list[float]:
+        return [math.cos(angle), math.sin(angle)] + [0.0] * 126
+
+    split_groups = [
+        embedding(0.0),
+        embedding(0.1),
+        embedding(math.pi / 2),
+        embedding(math.pi / 2 + 0.1),
+    ]
+    front_outlier = [
+        embedding(math.pi / 2),
+        embedding(0.0),
+        embedding(0.1),
+        embedding(-0.1),
+    ]
+
+    assert stabilize_enrollment_descriptors(split_groups, 0.65) is None
+    assert stabilize_enrollment_descriptors(front_outlier, 0.65) is None

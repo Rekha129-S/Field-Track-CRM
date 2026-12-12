@@ -12,6 +12,12 @@ import 'leads_page.dart';
 import 'lists_pages.dart';
 import 'quotation_page.dart';
 
+const _crmScreenBlue = Color(0xFF007BFF);
+const _crmScreenBlueSoft = Color(0xFFEAF3FF);
+const _crmScreenInk = Color(0xFF111827);
+const _crmScreenMuted = Color(0xFF6B7280);
+const _crmScreenBorder = Color(0xFFE5E7EB);
+
 class CrmHubPage extends StatelessWidget {
   const CrmHubPage({
     super.key,
@@ -76,36 +82,1120 @@ class CrmHubPage extends StatelessWidget {
 }
 
 class HrmPage extends StatelessWidget {
-  const HrmPage({super.key, this.onOpenProfile});
+  const HrmPage({
+    super.key,
+    this.onOpenProfile,
+    this.onOpenEmployees,
+  });
 
   final VoidCallback? onOpenProfile;
+  final VoidCallback? onOpenEmployees;
 
   @override
-  Widget build(BuildContext context) => _ModuleHubPage(
-        title: 'HRM',
-        subtitle: 'Your attendance, leave and payslips in one place.',
+  Widget build(BuildContext context) => _HrmDashboardPage(
         onOpenProfile: onOpenProfile,
-        sections: [
-          _HubSection(
-            title: 'Attendance',
-            detail: 'Your daily times and attendance records',
-            icon: Icons.calendar_month_outlined,
-            page: EmployeeAttendancePage(onOpenProfile: onOpenProfile),
+        onOpenEmployees: onOpenEmployees,
+      );
+}
+
+class _HrmDashboardPage extends StatelessWidget {
+  const _HrmDashboardPage({this.onOpenProfile, this.onOpenEmployees});
+
+  final VoidCallback? onOpenProfile;
+  final VoidCallback? onOpenEmployees;
+
+  static const _blue = Color(0xFF1768F2);
+  static const _navy = Color(0xFF101A3A);
+  static const _muted = Color(0xFF52617A);
+  static const _modules = [
+    _HrmModule(
+      title: 'Attendance',
+      detail: 'Track daily and monthly attendance',
+      icon: Icons.calendar_month_rounded,
+      color: Color(0xFF1768F2),
+      tint: Color(0xFFE5F0FF),
+    ),
+    _HrmModule(
+      title: 'Leave',
+      detail: 'Manage leave requests and balance',
+      icon: Icons.beach_access_rounded,
+      color: Color(0xFF9A5BE8),
+      tint: Color(0xFFF3E9FF),
+    ),
+    _HrmModule(
+      title: 'Payslips',
+      detail: 'Generate and download monthly payslips',
+      icon: Icons.description_rounded,
+      color: Color(0xFF1EAA69),
+      tint: Color(0xFFE5F8EE),
+    ),
+    _HrmModule(
+      title: 'Employees',
+      detail: 'View and manage employee details',
+      icon: Icons.groups_rounded,
+      color: Color(0xFFE59B24),
+      tint: Color(0xFFFFF4DF),
+    ),
+  ];
+
+  void _open(BuildContext context, int index) {
+    final Widget page;
+    switch (index) {
+      case 0:
+        page = EmployeeAttendancePage(onOpenProfile: onOpenProfile);
+        break;
+      case 1:
+        page = LeavePage(onOpenProfile: onOpenProfile);
+        break;
+      case 2:
+        page = PayslipsPage(onOpenProfile: onOpenProfile);
+        break;
+      default:
+        if (onOpenEmployees == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Employee management is available to managers.'),
+            ),
+          );
+          return;
+        }
+        onOpenEmployees!();
+        return;
+    }
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
+  void _showSearch(BuildContext context) {
+    final pageContext = context;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        var query = '';
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            final matches = List.generate(_modules.length, (index) => index)
+                .where((index) => _modules[index]
+                    .title
+                    .toLowerCase()
+                    .contains(query.trim().toLowerCase()))
+                .toList();
+            return AlertDialog(
+              title: const Text('Search HRM'),
+              content: SizedBox(
+                width: 360,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        hintText: 'Search modules',
+                        prefixIcon: FtAppIcon(Icons.search_rounded),
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) => setDialogState(() => query = value),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final index in matches)
+                      ListTile(
+                        leading: FtAppIcon(
+                          _modules[index].icon,
+                          color: _modules[index].color,
+                        ),
+                        title: Text(_modules[index].title),
+                        onTap: () {
+                          Navigator.of(dialogContext).pop();
+                          _open(pageContext, index);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showQuickActions(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var index = 0; index < _modules.length; index++)
+                ListTile(
+                  leading: FtAppIcon(
+                    _modules[index].icon,
+                    color: _modules[index].color,
+                  ),
+                  title: Text(_modules[index].title),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _open(context, index);
+                  },
+                ),
+            ],
           ),
-          _HubSection(
-            title: 'Leave',
-            detail: 'Requests and available balance information',
-            icon: Icons.beach_access_outlined,
-            page: LeavePage(onOpenProfile: onOpenProfile),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final displayName = onOpenProfile == null
+        ? 'Employee'
+        : FtSupabase.user?.email ?? 'Employee';
+    final initial = displayName.trim().isEmpty
+        ? 'E'
+        : displayName.trim().substring(0, 1).toUpperCase();
+    final now = DateTime.now();
+    final month = const [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ][now.month - 1];
+
+    return Scaffold(
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(76),
+        child: SafeArea(
+          bottom: false,
+          child: Container(
+            color: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: FtAppIcon(
+                    Icons.arrow_back_rounded,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8F1FF),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const FtAppIcon(
+                    Icons.groups_rounded,
+                    color: _blue,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'HRM',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        'Human Resource Management',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: _muted, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Search',
+                  onPressed: () => _showSearch(context),
+                  icon: const FtAppIcon(Icons.search_rounded, color: _navy),
+                ),
+                IconButton(
+                  tooltip: 'Notifications',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const NotificationsPage(),
+                    ),
+                  ),
+                  icon: const FtAppIcon(
+                    Icons.notifications_none_rounded,
+                    color: _navy,
+                  ),
+                ),
+                if (onOpenProfile != null)
+                  FtProfileMenuButton(
+                    displayName: displayName,
+                    onOpenProfile: onOpenProfile!,
+                    avatarBackgroundColor: const Color(0xFFE5F0FF),
+                    avatarForegroundColor: _blue,
+                  )
+                else
+                  CircleAvatar(
+                    radius: 19,
+                    backgroundColor: const Color(0xFFE5F0FF),
+                    child: Text(
+                      initial,
+                      style: const TextStyle(
+                        color: _blue,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-          _HubSection(
-            title: 'Payslips',
-            detail: 'Download your monthly payslips',
-            icon: Icons.receipt_long_outlined,
-            page: PayslipsPage(onOpenProfile: onOpenProfile),
+        ),
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 980),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+            children: [
+              _HrmWelcomeCard(
+                onQuickActions: () => _showQuickActions(context),
+              ),
+              const SizedBox(height: 14),
+              const _HrmSummaryCards(),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'HR Modules',
+                      style: TextStyle(
+                        color: _navy,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _showQuickActions(context),
+                    child: const Text('View All  →'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final gap = 10.0;
+                  final tileWidth = (constraints.maxWidth - gap) / 2;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      for (var index = 0; index < _modules.length; index++)
+                        SizedBox(
+                          width: tileWidth,
+                          child: _HrmModuleCard(
+                            module: _modules[index],
+                            onTap: () => _open(context, index),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 18),
+              _HrmMonthOverview(month: month, year: now.year),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HrmModule {
+  const _HrmModule({
+    required this.title,
+    required this.detail,
+    required this.icon,
+    required this.color,
+    required this.tint,
+  });
+
+  final String title;
+  final String detail;
+  final IconData icon;
+  final Color color;
+  final Color tint;
+}
+
+class _HrmWelcomeCard extends StatelessWidget {
+  const _HrmWelcomeCard({required this.onQuickActions});
+
+  final VoidCallback onQuickActions;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 138,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFFE8F1FF), Color(0xFFD6E6FF)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: 8,
+              bottom: 5,
+              child: _HrmCalendarIllustration(),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 12, 118, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Welcome to HRM 👋',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Color(0xFF101A3A),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  const Text(
+                    'Manage your team, attendance, leaves, payroll and more from one platform.',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Color(0xFF24334E),
+                      fontSize: 12,
+                      height: 1.35,
+                    ),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    onPressed: onQuickActions,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF1768F2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(0, 34),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Quick Actions',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          SizedBox(width: 7),
+                          FtAppIcon(Icons.keyboard_arrow_down_rounded,
+                              size: 19),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _HrmCalendarIllustration extends StatelessWidget {
+  const _HrmCalendarIllustration();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 108,
+        height: 104,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned(
+              bottom: 2,
+              child: Container(
+                width: 102,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFB7D1FB).withValues(alpha: .6),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+            ),
+            Container(
+              width: 82,
+              height: 84,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFABC8F5), width: 2),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x332D63B8),
+                    blurRadius: 12,
+                    offset: Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  Container(
+                    height: 22,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF648EF0),
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(16),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        FtAppIcon(Icons.circle, size: 7, color: Colors.white),
+                        FtAppIcon(Icons.circle, size: 7, color: Colors.white),
+                      ],
+                    ),
+                  ),
+                  const Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.all(7),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              _CalendarCell(),
+                              SizedBox(width: 5),
+                              _CalendarCell(),
+                              SizedBox(width: 5),
+                              _CalendarCell(),
+                            ],
+                          ),
+                          SizedBox(height: 5),
+                          Row(
+                            children: [
+                              _CalendarCell(),
+                              SizedBox(width: 5),
+                              _CalendarCell(),
+                              SizedBox(width: 5),
+                              _CalendarCell(),
+                            ],
+                          ),
+                          SizedBox(height: 5),
+                          Row(
+                            children: [
+                              _CalendarCell(),
+                              SizedBox(width: 5),
+                              _CalendarCell(),
+                              SizedBox(width: 5),
+                              _CalendarCell(),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Positioned(
+              right: 0,
+              bottom: 2,
+              child: CircleAvatar(
+                radius: 15,
+                backgroundColor: Color(0xFF21B681),
+                child: FtAppIcon(
+                  Icons.check_rounded,
+                  color: Colors.white,
+                  size: 23,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _CalendarCell extends StatelessWidget {
+  const _CalendarCell();
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Container(
+          height: 9,
+          decoration: BoxDecoration(
+            color: const Color(0xFFD8E6FC),
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+      );
+}
+
+class _HrmSummaryCards extends StatelessWidget {
+  const _HrmSummaryCards();
+
+  @override
+  Widget build(BuildContext context) => const Row(
+        children: [
+          Expanded(
+            child: _HrmStatCard(
+              label: 'Present',
+              value: '24',
+              icon: Icons.event_available_rounded,
+              color: Color(0xFF199D76),
+              tint: Color(0xFFE5F8F1),
+              trend: '↑ +8%',
+            ),
+          ),
+          SizedBox(width: 8),
+          Expanded(
+            child: _HrmStatCard(
+              label: 'On Leave',
+              value: '2',
+              icon: Icons.beach_access_rounded,
+              color: Color(0xFFE8A127),
+              tint: Color(0xFFFFF4DF),
+              trend: '↑ +2%',
+            ),
+          ),
+          SizedBox(width: 8),
+          Expanded(
+            child: _HrmStatCard(
+              label: 'Absent',
+              value: '0',
+              icon: Icons.schedule_rounded,
+              color: Color(0xFFD94A68),
+              tint: Color(0xFFFFE9EE),
+              trend: '↓ −100%',
+            ),
+          ),
+          SizedBox(width: 8),
+          Expanded(
+            child: _HrmStatCard(
+              label: 'Total Employees',
+              value: '26',
+              icon: Icons.groups_rounded,
+              color: Color(0xFF1768F2),
+              tint: Color(0xFFE5F0FF),
+            ),
           ),
         ],
       );
+}
+
+class _HrmStatCard extends StatelessWidget {
+  const _HrmStatCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+    required this.tint,
+    this.trend,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+  final Color tint;
+  final String? trend;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 76,
+        padding: const EdgeInsets.fromLTRB(7, 7, 6, 6),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE8EDF5)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0C27395B),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: tint, width: 1.5),
+                  ),
+                  child: FtAppIcon(icon, size: 14, color: color),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      value,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            if (trend != null) ...[
+              const Spacer(),
+              Text(
+                trend!,
+                maxLines: 1,
+                style: TextStyle(
+                  color: trend!.startsWith('↓')
+                      ? const Color(0xFFB84056)
+                      : const Color(0xFF16834F),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+}
+
+class _HrmModuleCard extends StatelessWidget {
+  const _HrmModuleCard({required this.module, required this.onTap});
+
+  final _HrmModule module;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 74),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFE8EDF5)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x0C27395B),
+                  blurRadius: 9,
+                  offset: Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: module.tint,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: FtAppIcon(module.icon, color: module.color, size: 24),
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        module.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF111A36),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        module.detail,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF45536B),
+                          fontSize: 9,
+                          height: 1.25,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                CircleAvatar(
+                  radius: 13,
+                  backgroundColor: const Color(0xFFEAF1FC),
+                  child: FtAppIcon(
+                    Icons.arrow_forward_rounded,
+                    size: 15,
+                    color: module.color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _HrmMonthOverview extends StatelessWidget {
+  const _HrmMonthOverview({required this.month, required this.year});
+
+  final String month;
+  final int year;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFE8EDF5)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0C27395B),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final shortMonth = month.substring(0, 3);
+                final dateLabel = constraints.maxWidth < 420
+                    ? '$shortMonth $year'
+                    : '$month $year';
+                return Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'This Month Overview',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Color(0xFF111A36),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: OutlinedButton.icon(
+                        onPressed: null,
+                        icon: const FtAppIcon(Icons.calendar_today_rounded,
+                            size: 15),
+                        label: Text(
+                          dateLabel,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF26334B),
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
+                          visualDensity: VisualDensity.compact,
+                          side: const BorderSide(color: Color(0xFFE5EAF2)),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Expanded(
+                  flex: 8,
+                  child: _HrmAttendanceRing(),
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  flex: 8,
+                  child: _HrmAttendanceLegend(),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 9,
+                  child: _HrmWeekBars(),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+}
+
+class _HrmAttendanceRing extends StatelessWidget {
+  const _HrmAttendanceRing();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 92,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 68,
+              height: 68,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  CustomPaint(
+                    size: const Size.square(68),
+                    painter: _HrmRingPainter(),
+                  ),
+                  const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FtAppIcon(
+                        Icons.groups_rounded,
+                        color: Color(0xFF218ED4),
+                        size: 18,
+                      ),
+                      Text(
+                        '92%',
+                        style: TextStyle(
+                          color: Color(0xFF121A35),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Text(
+              'Attendance Rate',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xFF394860),
+                fontSize: 8,
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _HrmRingPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.shortestSide / 2 - 7;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final background = Paint()
+      ..color = const Color(0xFFE7F0FD)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9;
+    final foreground = Paint()
+      ..shader = const SweepGradient(
+        colors: [Color(0xFF20A7E8), Color(0xFF1463E7)],
+      ).createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(center, radius, background);
+    canvas.drawArc(
+      rect,
+      -1.5708,
+      6.2832 * .92,
+      false,
+      foreground,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _HrmAttendanceLegend extends StatelessWidget {
+  const _HrmAttendanceLegend();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _HrmLegendRow(
+            color: Color(0xFF20A876),
+            label: 'Present',
+            value: '24',
+          ),
+          SizedBox(height: 10),
+          _HrmLegendRow(
+            color: Color(0xFFE5A322),
+            label: 'Leave',
+            value: '2',
+          ),
+          SizedBox(height: 10),
+          _HrmLegendRow(
+            color: Color(0xFFD94A68),
+            label: 'Absent',
+            value: '0',
+          ),
+        ],
+      );
+}
+
+class _HrmLegendRow extends StatelessWidget {
+  const _HrmLegendRow({
+    required this.color,
+    required this.label,
+    required this.value,
+  });
+
+  final Color color;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 10, color: Color(0xFF29364D)),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF18223B),
+            ),
+          ),
+        ],
+      );
+}
+
+class _HrmWeekBars extends StatelessWidget {
+  const _HrmWeekBars();
+
+  @override
+  Widget build(BuildContext context) {
+    const values = [0.61, 0.79, 0.94, 0.73, 0.55, 0.78];
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return SizedBox(
+      height: 92,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var index = 0; index < values.length; index++)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: FractionallySizedBox(
+                          heightFactor: values[index],
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [
+                                  Color(0xFF9DC7FA),
+                                  Color(0xFF72A8EC),
+                                ],
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                              ),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      days[index],
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.clip,
+                      style: const TextStyle(
+                        fontSize: 7,
+                        color: Color(0xFF29364D),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ModuleHubPage extends StatelessWidget {
@@ -123,7 +1213,7 @@ class _ModuleHubPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: FtTheme.slate50,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: AppBar(
           title: Text(title),
           actions: [
@@ -134,29 +1224,68 @@ class _ModuleHubPage extends StatelessWidget {
               ),
           ],
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            FtCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: FtTheme.slate700,
-                      fontSize: 14,
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 980),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+              children: [
+                FtHeroCard(
+                  eyebrow: 'Fildo workspace',
+                  title: title,
+                  subtitle: subtitle,
+                  trailing: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .16),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const FtAppIcon(
+                      Icons.grid_view_rounded,
+                      color: Colors.white,
+                      size: 24,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  for (var index = 0; index < sections.length; index++) ...[
-                    if (index > 0) const SizedBox(height: 10),
-                    _HubSectionTile(section: sections[index]),
-                  ],
-                ],
-              ),
+                ),
+                const SizedBox(height: 18),
+                const FtSectionHeading(
+                  title: 'Modules',
+                  subtitle: 'Everything you need, one tap away',
+                ),
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth < 600) {
+                      return Column(
+                        children: [
+                          for (var index = 0;
+                              index < sections.length;
+                              index++) ...[
+                            if (index > 0) const SizedBox(height: 12),
+                            _HubSectionTile(section: sections[index]),
+                          ],
+                        ],
+                      );
+                    }
+                    const gap = 12.0;
+                    final tileWidth = (constraints.maxWidth - gap) / 2;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: [
+                        for (final section in sections)
+                          SizedBox(
+                            width: tileWidth,
+                            child: _HubSectionTile(section: section),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       );
 }
@@ -181,54 +1310,12 @@ class _HubSectionTile extends StatelessWidget {
   final _HubSection section;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => section.page),
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: FtTheme.border),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: FtTheme.emeraldSoft,
-                  foregroundColor: FtTheme.emeraldDark,
-                  child: Icon(section.icon),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        section.title,
-                        style: const TextStyle(
-                          color: FtTheme.slate900,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        section.detail,
-                        style: const TextStyle(
-                          color: FtTheme.slate700,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded),
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) => FtInfoTile(
+        icon: section.icon,
+        title: section.title,
+        subtitle: section.detail,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => section.page),
         ),
       );
 }
@@ -244,17 +1331,10 @@ class DealsPage extends StatefulWidget {
 }
 
 class _DealsPageState extends State<DealsPage> {
-  static const _stages = [
-    (id: 'prospecting', label: 'Prospecting'),
-    (id: 'proposal', label: 'Proposal'),
-    (id: 'negotiation', label: 'Negotiation'),
-    (id: 'won', label: 'Won'),
-    (id: 'lost', label: 'Lost'),
-  ];
-
   final _search = TextEditingController();
   final List<_DealPreview> _deals = _dealReportStore;
   String _selectedStage = 'all';
+  bool _sortByValueDescending = true;
 
   @override
   void dispose() {
@@ -263,36 +1343,72 @@ class _DealsPageState extends State<DealsPage> {
   }
 
   Future<void> _addDeal() async {
-    final deal = await showDialog<_DealPreview>(
-      context: context,
-      builder: (context) => const _DealEditorDialog(),
+    final deal = await Navigator.of(context).push<_DealPreview>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => _DealEditorPage(onOpenProfile: widget.onOpenProfile),
+      ),
     );
     if (deal == null || !mounted) return;
     setState(() => _deals.insert(0, deal));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+          content: Text('Deal added to this preview only; not saved.')),
+    );
   }
 
   Future<void> _showDeal(_DealPreview deal) async {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(deal.name),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const FtStatusChip(label: 'PREVIEW ONLY', ok: false),
-            const SizedBox(height: 12),
-            Text('Company · ${deal.company}'),
-            Text('Stage · ${_dealStageLabel(deal.stage)}'),
-            Text('Owner · ${deal.owner}'),
-            Text('Expected close · ${deal.expectedClose}'),
-            Text('Next step · ${deal.nextStep}'),
+            Text(deal.name),
             const SizedBox(height: 8),
-            Text(
-              'Value · ₹${deal.value.toStringAsFixed(0)}',
-              style: const TextStyle(fontWeight: FontWeight.w800),
+            FtBadge(
+              label: _dealStageLabel(deal.stage),
+              tone: _stageTone(deal.stage),
+              icon: _stageVisual(deal.stage).icon,
+              dense: true,
             ),
           ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const FtStatusChip(label: 'PREVIEW ONLY', ok: false),
+              const SizedBox(height: 12),
+              Text('Company · ${deal.company}'),
+              Text('Stage · ${_dealStageLabel(deal.stage)}'),
+              Text('Owner · ${deal.owner}'),
+              Text('Expected close · ${deal.expectedClose}'),
+              Text('Next step · ${deal.nextStep}'),
+              if (deal.description.isNotEmpty)
+                Text('Description · ${deal.description}'),
+              if (deal.contact.isNotEmpty) Text('Contact · ${deal.contact}'),
+              if (deal.team.isNotEmpty) Text('Team · ${deal.team}'),
+              if (deal.source.isNotEmpty) Text('Source · ${deal.source}'),
+              if (deal.priority.isNotEmpty) Text('Priority · ${deal.priority}'),
+              Text('Probability · ${deal.probability}%'),
+              if (deal.products.isNotEmpty)
+                Text('Products · ${deal.products.join(', ')}'),
+              if (deal.tags.isNotEmpty) Text('Tags · ${deal.tags}'),
+              if (deal.notes.isNotEmpty) Text('Notes · ${deal.notes}'),
+              const SizedBox(height: 12),
+              Text(
+                'Value · ₹${deal.value.toStringAsFixed(0)}',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -316,8 +1432,13 @@ class _DealsPageState extends State<DealsPage> {
           deal.name.toLowerCase().contains(query) ||
           deal.company.toLowerCase().contains(query);
       return matchesStage && matchesSearch;
-    }).toList();
-    final previewOnly = _deals.every((deal) => deal.preview);
+    }).toList()
+      ..sort(
+        (a, b) => _sortByValueDescending
+            ? b.value.compareTo(a.value)
+            : a.value.compareTo(b.value),
+      );
+    final boardDeals = filtered;
     final wonCount = _deals.where((deal) => deal.stage == 'won').length;
     final inProgressCount = _deals
         .where((deal) =>
@@ -327,15 +1448,16 @@ class _DealsPageState extends State<DealsPage> {
     final totalValue = _deals.fold<double>(0, (sum, deal) => sum + deal.value);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F6FF),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF10214A),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: _crmScreenInk,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
           tooltip: 'Back',
           onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const FtAppIcon(Icons.arrow_back_rounded, color: Colors.black),
         ),
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -343,269 +1465,576 @@ class _DealsPageState extends State<DealsPage> {
             Text(
               'Deals & Pipeline',
               style: TextStyle(
-                color: Color(0xFF10214A),
-                fontSize: 16,
+                color: _crmScreenInk,
+                fontSize: 19,
                 fontWeight: FontWeight.w900,
               ),
             ),
             Text(
               'Track your deals and close more business',
-              style: TextStyle(
-                color: Color(0xFF60708E),
-                fontSize: 11,
-              ),
+              style: TextStyle(color: _crmScreenMuted, fontSize: 12),
             ),
           ],
         ),
         actions: [
           if (widget.onOpenProfile != null)
-            FtProfileMenuButton(
+            _DealsProfileMenuButton(
               displayName: FtSupabase.user?.email ?? 'Employee',
               onOpenProfile: widget.onOpenProfile!,
             ),
         ],
       ),
       bottomNavigationBar: MediaQuery.sizeOf(context).width < 600
-          ? FieldTrackMainNavigationBar(
-              selectedIndex: 3,
-              onDestinationSelected: (index) {
-                if (index == 3) return;
-                if (widget.onNavigate != null) {
-                  widget.onNavigate!(index);
-                } else if (index == 0) {
-                  Navigator.of(context).maybePop();
-                }
-              },
+          ? Theme(
+              data: Theme.of(context).copyWith(
+                colorScheme: Theme.of(context).colorScheme.copyWith(
+                      primary: _crmScreenBlue,
+                    ),
+              ),
+              child: FieldTrackMainNavigationBar(
+                selectedIndex: 3,
+                indicatorColor: _crmScreenBlueSoft,
+                onDestinationSelected: (index) {
+                  if (index == 3) return;
+                  if (widget.onNavigate != null) {
+                    widget.onNavigate!(index);
+                  } else if (index == 0) {
+                    Navigator.of(context).maybePop();
+                  }
+                },
+              ),
             )
           : null,
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       floatingActionButton: SizedBox(
-        width: 190,
+        width: 176,
+        height: 40,
         child: FloatingActionButton.extended(
           onPressed: _addDeal,
-          backgroundColor: const Color(0xFF1454D1),
+          backgroundColor: const Color(0xFF1768F2),
           foregroundColor: Colors.white,
-          icon: const Icon(Icons.add_rounded),
+          elevation: 4,
+          shape: const StadiumBorder(),
           label: const Text(
             'Add Deal',
-            style: TextStyle(fontWeight: FontWeight.w900),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
           ),
         ),
       ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 650),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 100),
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFE1E7F2)),
-                ),
-                child: Row(
-                  children: [
-                    _PipelineMetric(
-                        'Total', '${_deals.length}', const Color(0xFF1454D1)),
-                    _PipelineMetric(
-                        'Won', '$wonCount', const Color(0xFF12A478)),
-                    _PipelineMetric('In Progress', '$inProgressCount',
-                        const Color(0xFFF97316)),
-                    _PipelineMetric(
-                        'Lost', '$lostCount', const Color(0xFFE11D48)),
-                    _PipelineMetric(
-                      'Value',
-                      '₹${(totalValue / 100000).toStringAsFixed(1)}L',
-                      const Color(0xFF7C3AED),
+          constraints: const BoxConstraints(maxWidth: 1080),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 760;
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 90),
+                children: [
+                  _DealsPipelineHero(
+                    key: const ValueKey('pipeline_hero'),
+                    onTap: () => setState(() => _selectedStage = 'all'),
+                  ),
+                  const SizedBox(height: 13),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: _metricsStrip(
+                      totalDeals: _deals.length,
+                      wonCount: wonCount,
+                      inProgressCount: inProgressCount,
+                      lostCount: lostCount,
+                      totalValue: totalValue,
+                    ),
+                  ),
+                  if (!wide) ...[
+                    const SizedBox(height: 14),
+                    _stageSwitcher(
+                      totalDeals: _deals.length,
+                      wonCount: wonCount,
+                      inProgressCount: inProgressCount,
+                      lostCount: lostCount,
                     ),
                   ],
-                ),
-              ),
-              if (previewOnly) const SizedBox.shrink(),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final filter in const [
-                    (id: 'all', label: 'All Deals'),
-                    (id: 'won', label: 'Won'),
-                    (id: 'in_progress', label: 'In Progress'),
-                    (id: 'lost', label: 'Lost'),
-                  ])
-                    ChoiceChip(
-                      label: Text(filter.label),
-                      selected: _selectedStage == filter.id,
-                      selectedColor: const Color(0xFF1454D1),
-                      labelStyle: TextStyle(
-                        color: _selectedStage == filter.id
-                            ? Colors.white
-                            : const Color(0xFF263B66),
-                        fontWeight: FontWeight.w800,
-                      ),
-                      onSelected: (_) =>
-                          setState(() => _selectedStage = filter.id),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _search,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  hintText: 'Search deals...',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: IconButton(
-                    tooltip: 'Filter deals',
-                    onPressed: () {
-                      setState(() => _selectedStage =
-                          _selectedStage == 'all' ? 'in_progress' : 'all');
-                    },
-                    icon: const Icon(
-                      Icons.filter_alt_rounded,
-                      color: Color(0xFF1454D1),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              for (final deal in filtered)
-                Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  elevation: 0,
-                  color: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: const BorderSide(color: Color(0xFFD9E3F2)),
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => _showDeal(deal),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
-                      child: Row(
-                        children: [
-                          _DealIcon(deal.stage),
-                          const SizedBox(width: 11),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  deal.company,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xFF10214A),
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 14,
-                                  ),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      children: [
+                        _DealToolbarButton(
+                          icon: Icons.format_list_numbered_rounded,
+                          tooltip: _sortByValueDescending
+                              ? 'Sort by value, highest first'
+                              : 'Sort by value, lowest first',
+                          onTap: () => setState(
+                            () => _sortByValueDescending =
+                                !_sortByValueDescending,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: SizedBox(
+                            height: 46,
+                            child: TextField(
+                              controller: _search,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText: 'Search deals by name, customer...',
+                                prefixIcon:
+                                    const FtAppIcon(Icons.search_rounded),
+                                prefixIconConstraints: const BoxConstraints(
+                                  minWidth: 42,
+                                  minHeight: 46,
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  deal.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xFF60708E),
-                                    fontSize: 11,
+                                suffixIcon: PopupMenuButton<String>(
+                                  tooltip: 'Filter deals',
+                                  padding: EdgeInsets.zero,
+                                  icon: const FtAppIcon(
+                                    Icons.filter_alt_outlined,
+                                    color: _crmScreenBlue,
+                                    size: 20,
                                   ),
-                                ),
-                                const SizedBox(height: 5),
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.location_on_outlined,
-                                      size: 13,
-                                      color: Color(0xFF60708E),
+                                  onSelected: (value) => setState(
+                                    () => _selectedStage = value,
+                                  ),
+                                  itemBuilder: (context) => const [
+                                    PopupMenuItem(
+                                      value: 'all',
+                                      child: Text('All deals'),
                                     ),
-                                    const SizedBox(width: 3),
-                                    Expanded(
-                                      child: Text(
-                                        deal.location,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xFF60708E),
-                                          fontSize: 10,
-                                        ),
-                                      ),
+                                    PopupMenuItem(
+                                      value: 'won',
+                                      child: Text('Won'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'in_progress',
+                                      child: Text('In Progress'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'lost',
+                                      child: Text('Lost'),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 7),
-                                if (deal.stage == 'won')
-                                  Container(
-                                    height: 3,
-                                    width: 150,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF12A478),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                  )
-                                else
-                                  Container(
-                                    height: 3,
-                                    width: 150,
-                                    decoration: BoxDecoration(
-                                      color: deal.stage == 'lost'
-                                          ? const Color(0xFFE11D48)
-                                          : const Color(0xFF1454D1),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
+                                suffixIconConstraints: const BoxConstraints(
+                                  minWidth: 42,
+                                  minHeight: 46,
+                                ),
+                                filled: true,
+                                fillColor: Colors.white,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(13),
+                                  borderSide: const BorderSide(
+                                    color: Color(0xFFE0E7F1),
                                   ),
-                              ],
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(13),
+                                  borderSide: const BorderSide(
+                                    color: Color(0xFFE0E7F1),
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(13),
+                                  borderSide: const BorderSide(
+                                    color: _crmScreenBlue,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              _DealStatusChip(deal.stage),
-                              const SizedBox(height: 8),
-                              Text(
-                                '₹${deal.value.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (match) => '${match[1]},')}',
-                                style: const TextStyle(
-                                  color: Color(0xFF10214A),
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                deal.stage == 'won'
-                                    ? 'Closed on ${deal.expectedClose}'
-                                    : deal.stage == 'lost'
-                                        ? deal.nextStep
-                                        : deal.nextStep,
-                                textAlign: TextAlign.right,
-                                style: const TextStyle(
-                                  color: Color(0xFF60708E),
-                                  fontSize: 9,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(width: 2),
-                          const Icon(
-                            Icons.chevron_right_rounded,
-                            color: Color(0xFF10214A),
-                            size: 22,
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (wide)
+                    _stageBoard(boardDeals)
+                  else ...[
+                    if (filtered.isEmpty)
+                      const FtEmptyState(
+                        icon: Icons.handshake_outlined,
+                        title: 'No deals here yet',
+                        message:
+                            'No deals match this stage or search. Try another filter.',
+                      )
+                    else
+                      for (final deal in filtered)
+                        _DealPipelineCard(
+                          deal: deal,
+                          onTap: () => _showDeal(deal),
+                        ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _metricsStrip({
+    required int totalDeals,
+    required int wonCount,
+    required int inProgressCount,
+    required int lostCount,
+    required double totalValue,
+  }) {
+    final tiles = <Widget>[
+      _PipelineMetric(
+        key: const ValueKey('pipeline_metric_total'),
+        label: 'Total Deals',
+        value: '$totalDeals',
+        icon: Icons.layers_rounded,
+        color: _crmScreenBlue,
+        background: Colors.white,
+        selected: _selectedStage == 'all',
+        onTap: () => setState(() => _selectedStage = 'all'),
+      ),
+      _PipelineMetric(
+        key: const ValueKey('pipeline_metric_won'),
+        label: 'Won',
+        value: '$wonCount',
+        icon: Icons.emoji_events_rounded,
+        color: const Color(0xFF168A42),
+        background: const Color(0xFFE8F7EA),
+        selected: _selectedStage == 'won',
+        onTap: () => setState(() => _selectedStage = 'won'),
+      ),
+      _PipelineMetric(
+        key: const ValueKey('pipeline_metric_in_progress'),
+        label: 'In Progress',
+        value: '$inProgressCount',
+        icon: Icons.schedule_rounded,
+        color: const Color(0xFFEA7A00),
+        background: const Color(0xFFFFF4D9),
+        selected: _selectedStage == 'in_progress',
+        onTap: () => setState(() => _selectedStage = 'in_progress'),
+      ),
+      _PipelineMetric(
+        key: const ValueKey('pipeline_metric_lost'),
+        label: 'Lost',
+        value: '$lostCount',
+        icon: Icons.cancel_rounded,
+        color: const Color(0xFFD61F45),
+        background: const Color(0xFFFFE9ED),
+        selected: _selectedStage == 'lost',
+        onTap: () => setState(() => _selectedStage = 'lost'),
+      ),
+      _PipelineMetric(
+        key: const ValueKey('pipeline_metric_value'),
+        label: 'Deal Value',
+        value: '₹${((totalValue / 10000).floor() / 10).toStringAsFixed(1)} L',
+        icon: Icons.paid_rounded,
+        color: _crmScreenBlue,
+        background: Colors.white,
+        selected: _selectedStage == 'all',
+        onTap: () => setState(() {
+          _selectedStage = 'all';
+          _sortByValueDescending = true;
+        }),
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        if (width < 760) {
+          return Row(
+            children: [
+              for (var index = 0; index < tiles.length; index++)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      right: index == tiles.length - 1 ? 0 : 4,
+                    ),
+                    child: tiles[index],
+                  ),
+                ),
+            ],
+          );
+        }
+        const columns = 5;
+        const gap = 10.0;
+        final tileWidth = (width - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final tile in tiles) SizedBox(width: tileWidth, child: tile),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _stageSwitcher({
+    required int totalDeals,
+    required int wonCount,
+    required int inProgressCount,
+    required int lostCount,
+  }) =>
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          children: [
+            _DealFilterPill(
+              label: 'All Deals',
+              count: totalDeals,
+              selected: _selectedStage == 'all',
+              onTap: () => setState(() => _selectedStage = 'all'),
+            ),
+            const SizedBox(width: 8),
+            _DealFilterPill(
+              label: 'Won',
+              count: wonCount,
+              selected: _selectedStage == 'won',
+              onTap: () => setState(() => _selectedStage = 'won'),
+            ),
+            const SizedBox(width: 8),
+            _DealFilterPill(
+              label: 'In Progress',
+              count: inProgressCount,
+              selected: _selectedStage == 'in_progress',
+              onTap: () => setState(() => _selectedStage = 'in_progress'),
+            ),
+            const SizedBox(width: 8),
+            _DealFilterPill(
+              label: 'Lost',
+              count: lostCount,
+              selected: _selectedStage == 'lost',
+              onTap: () => setState(() => _selectedStage = 'lost'),
+            ),
+          ],
+        ),
+      );
+
+  Widget _stageBoard(List<_DealPreview> deals) {
+    const stages = ['prospecting', 'proposal', 'negotiation', 'won', 'lost'];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var index = 0; index < stages.length; index++) ...[
+            if (index > 0) const SizedBox(width: 12),
+            _stageColumn(
+              stages[index],
+              deals.where((deal) => deal.stage == stages[index]).toList(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _stageColumn(String stage, List<_DealPreview> deals) {
+    final visual = _stageVisual(stage);
+    return SizedBox(
+      width: 260,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(FtTheme.cardRadius),
+          border: Border.all(color: _crmScreenBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                FtIconSurface(
+                  icon: visual.icon,
+                  size: 30,
+                  iconSize: 16,
+                  radius: 10,
+                  color: visual.color,
+                  background: visual.soft,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    visual.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
-              if (filtered.isEmpty)
-                const FtCard(
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: visual.soft,
+                    borderRadius: BorderRadius.circular(FtTheme.pillRadius),
+                  ),
                   child: Text(
-                    'No deals match this stage or search.',
-                    textAlign: TextAlign.center,
+                    '${deals.length}',
+                    style: TextStyle(
+                      color: visual.color,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (deals.isEmpty)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 18),
+                child: Text(
+                  'No deals',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12),
+                ),
+              )
+            else
+              for (final deal in deals)
+                _DealPipelineCard(deal: deal, onTap: () => _showDeal(deal)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DealsProfileMenuButton extends StatelessWidget {
+  const _DealsProfileMenuButton({
+    required this.displayName,
+    required this.onOpenProfile,
+  });
+
+  final String displayName;
+  final VoidCallback onOpenProfile;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = displayName.trim();
+    final initial = name.isEmpty ? 'R' : name[0].toUpperCase();
+    return PopupMenuButton<String>(
+      tooltip: 'Profile menu',
+      onSelected: (value) {
+        if (value == 'profile') onOpenProfile();
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem(
+          value: 'profile',
+          child: ListTile(
+            leading: FtAppIcon(Icons.person_outline_rounded),
+            title: Text('Profile'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: CircleAvatar(
+          radius: 16,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          foregroundColor: _crmScreenBlue,
+          child: Text(
+            initial,
+            style: const TextStyle(
+              color: _crmScreenBlue,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DealsPipelineHero extends StatelessWidget {
+  const _DealsPipelineHero({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: const BorderSide(color: _crmScreenBorder),
+    );
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      shape: shape,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: shape,
+        child: Container(
+          height: 73,
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+          child: Row(
+            children: [
+              Container(
+                width: 45,
+                height: 45,
+                decoration: BoxDecoration(
+                  color: _crmScreenBlueSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const FtAppIcon(
+                  Icons.handshake_rounded,
+                  color: _crmScreenBlue,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: 208,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Deals Pipeline',
+                          style: TextStyle(
+                            color: _crmScreenInk,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Manage opportunities, track progress\nand close deals faster.',
+                          maxLines: 2,
+                          style: TextStyle(
+                            color: _crmScreenMuted,
+                            fontSize: 11,
+                            height: 1.15,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              const SizedBox(
+                width: 48,
+                height: 48,
+                child: _DealGrowthArtwork(),
+              ),
             ],
           ),
         ),
@@ -614,41 +2043,389 @@ class _DealsPageState extends State<DealsPage> {
   }
 }
 
+class _DealGrowthArtwork extends StatelessWidget {
+  const _DealGrowthArtwork();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: const BoxDecoration(
+          color: _crmScreenBlueSoft,
+          shape: BoxShape.circle,
+        ),
+        child: const FtAppIcon(
+          Icons.bar_chart_rounded,
+          color: _crmScreenBlue,
+          size: 26,
+        ),
+      );
+}
+
 class _PipelineMetric extends StatelessWidget {
-  const _PipelineMetric(this.label, this.value, this.color);
+  const _PipelineMetric({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+    required this.background,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
   final String value;
+  final IconData icon;
   final Color color;
+  final Color background;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-        child: Column(
-          children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(11);
+    return Material(
+      color: Colors.transparent,
+      borderRadius: radius,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: Ink(
+          height: 75,
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: radius,
+            border: Border.all(
+              color: selected ? color : _crmScreenBorder,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              FtAppIcon(icon, color: color, size: 16),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _crmScreenInk,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 1),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DealFilterPill extends StatelessWidget {
+  const _DealFilterPill({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: selected ? _crmScreenBlueSoft : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: selected ? _crmScreenBlue : _crmScreenBorder,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              '$label ($count)',
               style: TextStyle(
-                color: color,
-                fontSize: 10,
+                color: selected ? _crmScreenBlue : Colors.black,
+                fontSize: 12,
                 fontWeight: FontWeight.w800,
               ),
             ),
-            const SizedBox(height: 3),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
-                fontSize: 15,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ],
+          ),
         ),
       );
+}
+
+class _DealToolbarButton extends StatelessWidget {
+  const _DealToolbarButton({
+    required this.icon,
+    this.tooltip,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String? tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = Material(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(11),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(11),
+        child: SizedBox(
+          width: 36,
+          height: 36,
+          child: FtAppIcon(icon, color: _crmScreenBlue, size: 20),
+        ),
+      ),
+    );
+    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
+  }
+}
+
+class _DealPipelineCard extends StatelessWidget {
+  const _DealPipelineCard({required this.deal, required this.onTap});
+
+  final _DealPreview deal;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isWon = deal.stage == 'won';
+    final isLost = deal.stage == 'lost';
+    final progress = isWon
+        ? 1.0
+        : isLost
+            ? .3
+            : .6;
+    final progressColor = isWon
+        ? const Color(0xFF16A34A)
+        : isLost
+            ? const Color(0xFFE11D48)
+            : _crmScreenBlue;
+    final footer = isWon
+        ? 'Closed: ${deal.expectedClose}'
+        : isLost
+            ? deal.nextStep
+            : 'Next Follow-up: ${deal.expectedClose}';
+    final amount = _formatIndianDealValue(deal.value);
+    final percent = (progress * 100).round();
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 7),
+      elevation: 0,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: Color(0xFFE3E9F2)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 7, 7),
+          child: Column(
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _DealIcon(deal.stage),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          deal.company,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: _crmScreenInk,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          deal.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF46536B),
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Row(
+                          children: [
+                            const FtAppIcon(
+                              Icons.location_on_outlined,
+                              size: 16,
+                              color: Color(0xFF3D4B63),
+                            ),
+                            const SizedBox(width: 3),
+                            Expanded(
+                              child: Text(
+                                deal.location,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Color(0xFF3D4B63),
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  SizedBox(
+                    width: 96,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        _DealStatusChip(deal.stage),
+                        const SizedBox(height: 9),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                amount,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: _crmScreenInk,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            const FtAppIcon(
+                              Icons.chevron_right_rounded,
+                              color: _crmScreenInk,
+                              size: 22,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(5),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 4,
+                        backgroundColor: const Color(0xFFE3E7EE),
+                        valueColor: AlwaysStoppedAnimation(progressColor),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    '$percent%',
+                    style: const TextStyle(
+                      color: Color(0xFF3F4A5E),
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 14, color: Color(0xFFE8ECF2)),
+              Row(
+                children: [
+                  const FtAppIcon(
+                    Icons.calendar_month_outlined,
+                    size: 15,
+                    color: Color(0xFF354158),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      footer,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF354158),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const FtAppIcon(
+                    Icons.person_outline_rounded,
+                    size: 15,
+                    color: Color(0xFF354158),
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      'Owner: ${deal.owner}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        color: Color(0xFF354158),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _formatIndianDealValue(double value) {
+  final digits = value.round().toString();
+  if (digits.length <= 3) return '₹$digits';
+  var leadingDigits = digits.substring(0, digits.length - 3);
+  final groups = <String>[];
+  while (leadingDigits.length > 2) {
+    groups.insert(0, leadingDigits.substring(leadingDigits.length - 2));
+    leadingDigits = leadingDigits.substring(0, leadingDigits.length - 2);
+  }
+  groups.insert(0, leadingDigits);
+  return '₹${groups.join(',')},${digits.substring(digits.length - 3)}';
 }
 
 class _DealIcon extends StatelessWidget {
@@ -661,28 +2438,28 @@ class _DealIcon extends StatelessWidget {
     final isWon = stage == 'won';
     final isLost = stage == 'lost';
     return Container(
-      width: 58,
-      height: 58,
+      width: 46,
+      height: 46,
       decoration: BoxDecoration(
         color: isWon
-            ? const Color(0xFFE8F7F1)
+            ? const Color(0xFFE8F7EA)
             : isLost
                 ? const Color(0xFFF2EAFE)
-                : const Color(0xFFFFEEE3),
+                : const Color(0xFFFFF1DF),
         shape: BoxShape.circle,
       ),
-      child: Icon(
+      child: FtAppIcon(
         isWon
-            ? Icons.emoji_events_rounded
+            ? Icons.laptop_chromebook_rounded
             : isLost
-                ? Icons.all_inclusive_rounded
-                : Icons.insert_chart_rounded,
+                ? Icons.cloud_outlined
+                : Icons.apartment_rounded,
         color: isWon
-            ? const Color(0xFF12A478)
+            ? const Color(0xFF168A42)
             : isLost
                 ? const Color(0xFF9333EA)
-                : const Color(0xFFF97316),
-        size: 32,
+                : const Color(0xFFEA7A00),
+        size: 27,
       ),
     );
   }
@@ -706,19 +2483,19 @@ class _DealStatusChip extends StatelessWidget {
         ? const Color(0xFF12A478)
         : isLost
             ? const Color(0xFFE11D48)
-            : const Color(0xFF1454D1);
+            : _crmScreenBlue;
     final background = isWon
         ? const Color(0xFFE8F7F1)
         : isLost
             ? const Color(0xFFFFE8EC)
-            : const Color(0xFFE8F0FF);
+            : _crmScreenBlueSoft;
     final icon = isWon
         ? Icons.emoji_events_rounded
         : isLost
             ? Icons.cancel_rounded
             : Icons.schedule_rounded;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(20),
@@ -726,14 +2503,18 @@ class _DealStatusChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: color),
+          FtAppIcon(icon, size: 11, color: color),
           const SizedBox(width: 3),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 10,
-              fontWeight: FontWeight.w900,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
         ],
@@ -742,114 +2523,726 @@ class _DealStatusChip extends StatelessWidget {
   }
 }
 
-class _DealEditorDialog extends StatefulWidget {
-  const _DealEditorDialog();
+class _DealEditorPage extends StatefulWidget {
+  const _DealEditorPage({this.onOpenProfile});
+
+  final VoidCallback? onOpenProfile;
 
   @override
-  State<_DealEditorDialog> createState() => _DealEditorDialogState();
+  State<_DealEditorPage> createState() => _DealEditorPageState();
 }
 
-class _DealEditorDialogState extends State<_DealEditorDialog> {
+class _DealEditorPageState extends State<_DealEditorPage> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _company = TextEditingController();
+  final _description = TextEditingController();
+  final _contact = TextEditingController();
   final _value = TextEditingController();
+  final _expectedCloseText = TextEditingController();
+  final _probability = TextEditingController(text: '10');
+  final _tags = TextEditingController();
+  final _notes = TextEditingController();
+  final _selectedProducts = <String>{};
+
+  String? _company;
+  String? _team;
+  String? _source;
+  String? _priority;
+  String _owner = 'Rekha';
   String _stage = 'prospecting';
+  DateTime? _expectedClose;
+
+  static const _stageOptions = [
+    ('prospecting', 'Cold'),
+    ('proposal', 'Warm'),
+    ('negotiation', 'Hot'),
+    ('won', 'Won'),
+    ('lost', 'Lost'),
+  ];
 
   @override
   void dispose() {
     _name.dispose();
-    _company.dispose();
+    _description.dispose();
+    _contact.dispose();
     _value.dispose();
+    _expectedCloseText.dispose();
+    _probability.dispose();
+    _tags.dispose();
+    _notes.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Add preview deal'),
-        content: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const FtStatusChip(label: 'LOCAL ONLY · NOT SAVED', ok: false),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _name,
-                  decoration: const InputDecoration(labelText: 'Deal name'),
-                  validator: _required,
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: _company,
-                  decoration: const InputDecoration(labelText: 'Company'),
-                  validator: _required,
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: _value,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+  Widget build(BuildContext context) {
+    final fields = [
+      _DealEditorField(
+        icon: Icons.work_outline_rounded,
+        label: 'Deal Name *',
+        child: _textInput(
+          controller: _name,
+          hint: 'Enter deal name',
+          validator: _required,
+          key: const ValueKey('deal_name'),
+        ),
+      ),
+      _DealEditorField(
+        icon: Icons.description_outlined,
+        label: 'Short Description',
+        child: _textInput(
+          controller: _description,
+          hint: 'e.g. Multi-product Deal',
+        ),
+      ),
+      _DealEditorField(
+        icon: Icons.business_outlined,
+        label: 'Client / Company *',
+        child: _dropdownInput(
+          value: _company,
+          hint: 'Select company',
+          options: {
+            ..._dealReportStore.map((deal) => deal.company),
+            'Other',
+          }.toList(),
+          validator: (value) => value == null ? 'Required' : null,
+          onChanged: (value) => setState(() => _company = value),
+          key: const ValueKey('deal_company'),
+        ),
+      ),
+      _DealEditorField(
+        icon: Icons.person_outline_rounded,
+        label: 'Contact',
+        child: _textInput(
+          controller: _contact,
+          hint: 'Select contact',
+          suffixIcon: const FtAppIcon(Icons.keyboard_arrow_down_rounded),
+        ),
+      ),
+      _DealEditorField(
+        icon: Icons.groups_2_outlined,
+        label: 'Owner',
+        child: _dropdownInput(
+          value: _owner,
+          hint: 'Select owner',
+          options: const ['Rekha', 'You'],
+          onChanged: (value) {
+            if (value != null) setState(() => _owner = value);
+          },
+        ),
+      ),
+      _DealEditorField(
+        icon: Icons.groups_outlined,
+        label: 'Team',
+        child: _textInput(
+          hint: 'Select team',
+          suffixIcon: const FtAppIcon(Icons.keyboard_arrow_down_rounded),
+          onChanged: (value) => _team = value,
+        ),
+      ),
+      _DealEditorField(
+        icon: Icons.layers_outlined,
+        label: 'Stage *',
+        child: _dropdownInput(
+          value: _stage,
+          hint: 'Select stage',
+          options: _stageOptions.map((option) => option.$1).toList(),
+          displayValues: _stageOptions.map((option) => option.$2).toList(),
+          onChanged: (value) {
+            if (value != null) setState(() => _stage = value);
+          },
+          key: const ValueKey('deal_stage'),
+        ),
+      ),
+      _DealEditorField(
+        icon: Icons.currency_rupee_rounded,
+        label: 'Deal Value (₹)',
+        child: _textInput(
+          controller: _value,
+          hint: 'Enter deal value',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) return null;
+            final amount = double.tryParse(value.trim());
+            return amount == null || !amount.isFinite || amount < 0
+                ? 'Enter a valid value'
+                : null;
+          },
+        ),
+      ),
+      _DealEditorField(
+        icon: Icons.calendar_month_outlined,
+        label: 'Expected Close Date',
+        child: _textInput(
+          controller: _expectedCloseText,
+          hint: 'dd - mm - yyyy',
+          readOnly: true,
+          suffixIcon: IconButton(
+            tooltip: 'Choose expected close date',
+            padding: EdgeInsets.zero,
+            onPressed: _pickExpectedClose,
+            icon: const FtAppIcon(Icons.calendar_month_outlined, size: 18),
+          ),
+          onTap: _pickExpectedClose,
+        ),
+      ),
+      _DealEditorField(
+        icon: Icons.share_outlined,
+        label: 'Source',
+        child: _dropdownInput(
+          value: _source,
+          hint: 'Select source',
+          options: const ['Referral', 'Website', 'Email', 'Cold call'],
+          onChanged: (value) => setState(() => _source = value),
+        ),
+      ),
+      _DealEditorField(
+        icon: Icons.percent_rounded,
+        label: 'Probability (%)',
+        child: _textInput(
+          controller: _probability,
+          hint: '10',
+          keyboardType: TextInputType.number,
+          validator: (value) {
+            final number = int.tryParse(value?.trim() ?? '');
+            return number == null || number < 0 || number > 100
+                ? 'Enter 0–100'
+                : null;
+          },
+        ),
+      ),
+      _DealEditorField(
+        icon: Icons.flag_outlined,
+        label: 'Priority',
+        child: _dropdownInput(
+          value: _priority,
+          hint: 'Select priority',
+          options: const ['Low', 'Medium', 'High'],
+          onChanged: (value) => setState(() => _priority = value),
+        ),
+      ),
+    ];
+
+    return Scaffold(
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 620;
+            final rows = <Widget>[];
+            for (var index = 0; index < fields.length; index++) {
+              if (wide && index.isEven && index + 1 < fields.length) {
+                rows.add(
+                  Row(
+                    children: [
+                      Expanded(child: fields[index]),
+                      const SizedBox(width: 24),
+                      Expanded(child: fields[index + 1]),
+                    ],
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Deal value (₹)',
+                );
+                index++;
+              } else {
+                rows.add(fields[index]);
+              }
+              rows.add(const SizedBox(height: 10));
+            }
+            return Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 12),
+                children: [
+                  _header(context),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: rows,
+                    ),
                   ),
-                  validator: (value) {
-                    final amount = double.tryParse(value?.trim() ?? '');
-                    return amount == null || !amount.isFinite || amount < 0
-                        ? 'Enter a valid value'
-                        : null;
-                  },
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: _stage,
-                  decoration: const InputDecoration(labelText: 'Stage'),
-                  items: _DealsPageState._stages
-                      .map(
-                        (stage) => DropdownMenuItem(
-                          value: stage.id,
-                          child: Text(stage.label),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _productsSection(),
+                        const SizedBox(height: 8),
+                        _textSection(
+                          icon: Icons.sell_outlined,
+                          label: 'Tags (comma separated)',
+                          child: _textInput(
+                            controller: _tags,
+                            hint: 'Enter tags (e.g. Enterprise, Renewal)',
+                          ),
                         ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) setState(() => _stage = value);
-                  },
+                        const SizedBox(height: 8),
+                        _textSection(
+                          icon: Icons.notes_rounded,
+                          label: 'Notes',
+                          child: TextFormField(
+                            controller: _notes,
+                            minLines: 2,
+                            maxLines: 3,
+                            decoration: _inputDecoration('Enter notes...'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _footer(context),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    final displayName = widget.onOpenProfile == null
+        ? 'Rekha Patil'
+        : FtSupabase.user?.email ?? 'Rekha Patil';
+    final initial =
+        displayName.trim().isEmpty ? 'R' : displayName.trim()[0].toUpperCase();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 3, 16, 8),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Back',
+            onPressed: () => Navigator.of(context).pop(),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            icon: FtAppIcon(
+              Icons.arrow_back_rounded,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Add Deal',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  'Add a new sales opportunity.',
+                  style: TextStyle(
+                    color: _crmScreenMuted,
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!_formKey.currentState!.validate()) return;
-              Navigator.of(context).pop(
-                _DealPreview(
-                  name: _name.text.trim(),
-                  company: _company.text.trim(),
-                  stage: _stage,
-                  value: double.parse(_value.text.trim()),
-                  owner: 'You',
-                  expectedClose: 'Not set',
-                  nextStep: 'Add a next step',
-                  preview: true,
+          GestureDetector(
+            onTap: widget.onOpenProfile,
+            child: CircleAvatar(
+              radius: 24,
+              backgroundColor: Theme.of(context).colorScheme.surface,
+              foregroundColor: _crmScreenBlue,
+              child: Text(
+                initial,
+                style: const TextStyle(
+                  color: _crmScreenBlue,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
                 ),
-              );
-            },
-            child: const Text('Add locally'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _textInput({
+    TextEditingController? controller,
+    required String hint,
+    TextInputType? keyboardType,
+    String? Function(String?)? validator,
+    Widget? suffixIcon,
+    bool readOnly = false,
+    VoidCallback? onTap,
+    ValueChanged<String>? onChanged,
+    Key? key,
+  }) =>
+      SizedBox(
+        height: 36,
+        child: TextFormField(
+          key: key,
+          controller: controller,
+          keyboardType: keyboardType,
+          validator: validator,
+          readOnly: readOnly,
+          onTap: onTap,
+          onChanged: onChanged,
+          style: const TextStyle(fontSize: 13, color: Color(0xFF202A3D)),
+          decoration: _inputDecoration(hint, suffixIcon: suffixIcon),
+        ),
+      );
+
+  Widget _dropdownInput({
+    required String? value,
+    required String hint,
+    required List<String> options,
+    required ValueChanged<String?> onChanged,
+    String? Function(String?)? validator,
+    List<String>? displayValues,
+    Key? key,
+  }) =>
+      SizedBox(
+        height: 36,
+        child: DropdownButtonFormField<String>(
+          key: key,
+          initialValue: value,
+          isExpanded: true,
+          icon: const FtAppIcon(Icons.keyboard_arrow_down_rounded, size: 18),
+          validator: validator,
+          onChanged: onChanged,
+          hint: Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis),
+          style: const TextStyle(fontSize: 13, color: Color(0xFF202A3D)),
+          decoration: _inputDecoration(hint),
+          items: [
+            for (var index = 0; index < options.length; index++)
+              DropdownMenuItem(
+                value: options[index],
+                child: Text(
+                  displayValues == null ? options[index] : displayValues[index],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+        ),
+      );
+
+  InputDecoration _inputDecoration(String hint, {Widget? suffixIcon}) =>
+      InputDecoration(
+        hintText: hint,
+        hintStyle: const TextStyle(color: Color(0xFF687287), fontSize: 13),
+        filled: true,
+        fillColor: Colors.white,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        suffixIcon: suffixIcon,
+        suffixIconConstraints:
+            const BoxConstraints(minWidth: 32, minHeight: 32),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFDCE2EC)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFDCE2EC)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _crmScreenBlue, width: 1.4),
+        ),
+        errorStyle: const TextStyle(fontSize: 10, height: 1),
+      );
+
+  Widget _productsSection() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: _sectionDecoration(),
+        child: Row(
+          children: [
+            const _DealEditorIcon(icon: Icons.view_in_ar_outlined),
+            const SizedBox(width: 8),
+            Text(
+              'Products',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final product in const ['ATS', 'CRM', 'HRM']) ...[
+                      if (product != 'ATS') const SizedBox(width: 6),
+                      _ProductChoice(
+                        label: product,
+                        selected: _selectedProducts.contains(product),
+                        onTap: () {
+                          setState(() {
+                            if (!_selectedProducts.add(product)) {
+                              _selectedProducts.remove(product);
+                            }
+                          });
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _textSection({
+    required IconData icon,
+    required String label,
+    required Widget child,
+  }) =>
+      Container(
+        padding: const EdgeInsets.all(8),
+        decoration: _sectionDecoration(),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _DealEditorIcon(icon: icon),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  child,
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+
+  BoxDecoration _sectionDecoration() => BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5EAF2)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x080D2448),
+            blurRadius: 8,
+            offset: Offset(0, 2),
           ),
         ],
       );
 
+  Widget _footer(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 44,
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _crmScreenBlue,
+                    side: const BorderSide(color: _crmScreenBlue, width: 1.5),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: SizedBox(
+                height: 44,
+                child: FilledButton.icon(
+                  onPressed: _submit,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _crmScreenBlue,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const FtAppIcon(Icons.check_circle_rounded, size: 18),
+                  label: const Text(
+                    'Create Deal',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Future<void> _pickExpectedClose() async {
+    final now = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _expectedClose ?? now,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year + 20),
+    );
+    if (selected != null) {
+      setState(() {
+        _expectedClose = selected;
+        _expectedCloseText.text = _dateLabel;
+      });
+    }
+  }
+
+  String get _dateLabel {
+    final date = _expectedClose!;
+    return '${date.day.toString().padLeft(2, '0')} - '
+        '${date.month.toString().padLeft(2, '0')} - ${date.year}';
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    final company = _company;
+    if (company == null) return;
+    final amount = double.tryParse(_value.text.trim()) ?? 0;
+    Navigator.of(context).pop(
+      _DealPreview(
+        name: _name.text.trim(),
+        company: company,
+        stage: _stage,
+        value: amount,
+        owner: _owner,
+        expectedClose: _expectedClose == null ? 'Not set' : _dateLabel,
+        nextStep: _description.text.trim().isEmpty
+            ? 'Add a next step'
+            : _description.text.trim(),
+        description: _description.text.trim(),
+        contact: _contact.text.trim(),
+        team: _team?.trim() ?? '',
+        source: _source ?? '',
+        priority: _priority ?? '',
+        probability: int.parse(_probability.text.trim()),
+        products: List.unmodifiable(_selectedProducts),
+        tags: _tags.text.trim(),
+        notes: _notes.text.trim(),
+        preview: true,
+      ),
+    );
+  }
+
   String? _required(String? value) =>
       value == null || value.trim().isEmpty ? 'Required' : null;
+}
+
+class _DealEditorField extends StatelessWidget {
+  const _DealEditorField({
+    required this.icon,
+    required this.label,
+    required this.child,
+  });
+
+  final IconData icon;
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _DealEditorIcon(icon: icon),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(left: 1, bottom: 3),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                child,
+              ],
+            ),
+          ),
+        ],
+      );
+}
+
+class _DealEditorIcon extends StatelessWidget {
+  const _DealEditorIcon({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: _crmScreenBlueSoft,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        alignment: Alignment.center,
+        child: FtAppIcon(icon, color: _crmScreenBlue, size: 16),
+      );
+}
+
+class _ProductChoice extends StatelessWidget {
+  const _ProductChoice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: selected ? _crmScreenBlueSoft : Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 48),
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: selected ? _crmScreenBlue : _crmScreenBorder,
+              ),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? _crmScreenBlue : _crmScreenInk,
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class _DealPreview {
@@ -861,6 +3254,15 @@ class _DealPreview {
     required this.owner,
     required this.expectedClose,
     required this.nextStep,
+    this.description = '',
+    this.contact = '',
+    this.team = '',
+    this.source = '',
+    this.priority = '',
+    this.probability = 10,
+    this.products = const [],
+    this.tags = '',
+    this.notes = '',
     this.location = 'Pune, Maharashtra',
     this.preview = true,
   });
@@ -872,6 +3274,15 @@ class _DealPreview {
   final String owner;
   final String expectedClose;
   final String nextStep;
+  final String description;
+  final String contact;
+  final String team;
+  final String source;
+  final String priority;
+  final int probability;
+  final List<String> products;
+  final String tags;
+  final String notes;
   final String location;
   final bool preview;
 }
@@ -913,7 +3324,7 @@ const _dealPreviews = [
     company: 'TechVista Solutions',
     stage: 'won',
     value: 250000,
-    owner: 'You',
+    owner: 'Rekha Patil',
     expectedClose: '28 Nov 2026',
     nextStep: 'Deal closed',
     location: 'Bengaluru, Karnataka',
@@ -923,8 +3334,8 @@ const _dealPreviews = [
     company: 'GrowthCorp Ltd',
     stage: 'proposal',
     value: 160000,
-    owner: 'You',
-    expectedClose: '30 Nov 2026',
+    owner: 'Rekha Patil',
+    expectedClose: '10 Dec 2026',
     nextStep: 'Next follow-up',
     location: 'Mumbai, Maharashtra',
   ),
@@ -933,13 +3344,65 @@ const _dealPreviews = [
     company: 'Nova Enterprises',
     stage: 'lost',
     value: 95000,
-    owner: 'You',
+    owner: 'Rekha Patil',
     expectedClose: '28 Nov 2026',
     nextStep: 'Reason: Budget constraints',
   ),
 ];
 
 final List<_DealPreview> _dealReportStore = List.of(_dealPreviews);
+
+/// Consistent colour / iconography for every pipeline stage.
+({Color color, Color soft, IconData icon, String label}) _stageVisual(
+  String stage,
+) =>
+    switch (stage) {
+      'prospecting' => (
+          color: FtTheme.info,
+          soft: FtTheme.infoSoft,
+          icon: Icons.auto_awesome_rounded,
+          label: 'New',
+        ),
+      'proposal' => (
+          color: FtTheme.violet,
+          soft: FtTheme.violetSoft,
+          icon: Icons.description_rounded,
+          label: 'Proposal',
+        ),
+      'negotiation' => (
+          color: FtTheme.warning,
+          soft: FtTheme.warningSoft,
+          icon: Icons.handshake_rounded,
+          label: 'Negotiation',
+        ),
+      'won' => (
+          color: FtTheme.success,
+          soft: FtTheme.successSoft,
+          icon: Icons.emoji_events_rounded,
+          label: 'Closed / Won',
+        ),
+      'lost' => (
+          color: FtTheme.danger,
+          soft: FtTheme.dangerSoft,
+          icon: Icons.cancel_rounded,
+          label: 'Lost',
+        ),
+      _ => (
+          color: FtTheme.emerald,
+          soft: FtTheme.emeraldSoft,
+          icon: Icons.circle_rounded,
+          label: stage,
+        ),
+    };
+
+FtBadgeTone _stageTone(String stage) => switch (stage) {
+      'prospecting' => FtBadgeTone.info,
+      'proposal' => FtBadgeTone.violet,
+      'negotiation' => FtBadgeTone.warning,
+      'won' => FtBadgeTone.success,
+      'lost' => FtBadgeTone.danger,
+      _ => FtBadgeTone.brand,
+    };
 
 String _dealStageLabel(String stage) => switch (stage) {
       'prospecting' => 'Prospecting',
@@ -1019,16 +3482,47 @@ class _PayslipsPageState extends State<PayslipsPage> {
         )
         .toList();
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F6FF),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B4DB3),
-        foregroundColor: Colors.white,
-        title: const _HrmBrandTitle(),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Colors.black,
+        iconTheme: const IconThemeData(color: FtTheme.emeraldDark),
+        titleSpacing: 0,
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FtAppIcon(
+              Icons.location_on_rounded,
+              color: Color(0xFF1768F2),
+              size: 28,
+            ),
+            SizedBox(width: 7),
+            Text(
+              'Payslips',
+              style: TextStyle(
+                color: Color(0xFF1768F2),
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
         actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const NotificationsPage(),
+              ),
+            ),
+            icon: const FtAppIcon(Icons.notifications_none_rounded),
+          ),
           if (widget.onOpenProfile != null)
             FtProfileMenuButton(
               displayName: FtSupabase.user?.email ?? 'Employee',
               onOpenProfile: widget.onOpenProfile!,
+              avatarBackgroundColor: const Color(0xFFE5F0FF),
+              avatarForegroundColor: const Color(0xFF1768F2),
             ),
         ],
       ),
@@ -1044,19 +3538,19 @@ class _PayslipsPageState extends State<PayslipsPage> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFFFF7E6),
+              color: const Color(0xFFE6EEFF),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFFFE2A8)),
+              border: Border.all(color: const Color(0xFFBFD3F8)),
             ),
             child: const Row(
               children: [
-                Icon(Icons.info_outline_rounded, color: Color(0xFF9A6700)),
+                FtAppIcon(Icons.info_outline_rounded, color: Color(0xFF1768F2)),
                 SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    'Preview examples only. Payroll data is not connected to this account.',
+                    'Payroll data is not connected to this account. Preview payslips are examples.',
                     style: TextStyle(
-                      color: Color(0xFF785500),
+                      color: Color(0xFF243B69),
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1077,8 +3571,8 @@ class _PayslipsPageState extends State<PayslipsPage> {
                       label: Text(year),
                       selected: _selectedYear == year,
                       showCheckmark: false,
-                      selectedColor: const Color(0xFF0B4DB3),
-                      backgroundColor: Colors.white,
+                      selectedColor: const Color(0xFF1768F2),
+                      backgroundColor: Theme.of(context).colorScheme.surface,
                       labelStyle: TextStyle(
                         color: _selectedYear == year
                             ? Colors.white
@@ -1087,7 +3581,7 @@ class _PayslipsPageState extends State<PayslipsPage> {
                       ),
                       side: BorderSide(
                         color: _selectedYear == year
-                            ? const Color(0xFF0B4DB3)
+                            ? const Color(0xFF1768F2)
                             : const Color(0xFFDCE6FB),
                       ),
                       onSelected: (_) => setState(() => _selectedYear = year),
@@ -1096,7 +3590,7 @@ class _PayslipsPageState extends State<PayslipsPage> {
               ],
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           if (_error != null) ...[
             const SizedBox(height: 8),
             Text(
@@ -1125,23 +3619,76 @@ class _PayslipsPageState extends State<PayslipsPage> {
               ),
               const SizedBox(height: 10),
             ],
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFE6EEFF),
+              color: Theme.of(context).colorScheme.surface,
               borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFDCE6FB)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x100B4DB3),
+                  blurRadius: 10,
+                  offset: Offset(0, 3),
+                ),
+              ],
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.lock_outline_rounded, color: Color(0xFF1454D1)),
+                const FtAppIcon(
+                  Icons.support_agent_rounded,
+                  color: Color(0xFF1768F2),
+                  size: 28,
+                ),
                 SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Payroll files are private. Connected payslips will be available here when your HR team enables payroll data.',
-                    style: TextStyle(
-                      color: Color(0xFF243B69),
-                      fontSize: 12,
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Need Help?',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Color(0xFF10214A),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        'Contact HR for assistance',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Color(0xFF53627A),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: 100,
+                  child: OutlinedButton.icon(
+                    onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Please contact your HR administrator for assistance.',
+                        ),
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF1768F2),
+                      visualDensity: VisualDensity.compact,
+                      side: const BorderSide(color: Color(0xFF8DB3F4)),
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                    ),
+                    icon:
+                        const FtAppIcon(Icons.chevron_right_rounded, size: 17),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Contact HR'),
                     ),
                   ),
                 ),
@@ -1170,7 +3717,7 @@ class _PayslipCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: const Color(0xFFDCE6FB)),
           boxShadow: const [
@@ -1202,13 +3749,24 @@ class _PayslipCard extends StatelessWidget {
                               color: const Color(0xFFD9F6DF),
                               borderRadius: BorderRadius.circular(18),
                             ),
-                            child: const Text(
-                              '★ Latest · Preview',
-                              style: TextStyle(
-                                color: Color(0xFF15803D),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                              ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FtAppIcon(
+                                  Icons.bolt_rounded,
+                                  color: Color(0xFF15803D),
+                                  size: 14,
+                                ),
+                                SizedBox(width: 3),
+                                Text(
+                                  'Latest',
+                                  style: TextStyle(
+                                    color: Color(0xFF15803D),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         Text(
@@ -1219,22 +3777,42 @@ class _PayslipCard extends StatelessWidget {
                             fontWeight: FontWeight.w900,
                           ),
                         ),
-                        const Text(
-                          'Salary month · Preview only',
-                          style: TextStyle(
-                            color: Color(0xFF60708E),
-                            fontSize: 11,
-                          ),
+                        const Row(
+                          children: [
+                            FtAppIcon(
+                              Icons.calendar_month_rounded,
+                              color: Color(0xFF60708E),
+                              size: 15,
+                            ),
+                            SizedBox(width: 5),
+                            Text(
+                              'Salary month',
+                              style: TextStyle(
+                                color: Color(0xFF60708E),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                  Text(
-                    _payslipCurrency(payslip.netSalary),
-                    style: const TextStyle(
-                      color: Color(0xFF10214A),
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAF2FF),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      _payslipCurrency(payslip.netSalary),
+                      style: const TextStyle(
+                        color: Color(0xFF174FAE),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
                 ],
@@ -1244,9 +3822,9 @@ class _PayslipCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               child: Row(
                 children: [
-                  const Icon(
+                  const FtAppIcon(
                     Icons.calendar_month_rounded,
-                    color: Color(0xFF1454D1),
+                    color: Color(0xFF1768F2),
                     size: 17,
                   ),
                   const SizedBox(width: 6),
@@ -1259,27 +3837,13 @@ class _PayslipCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const Icon(
-                    Icons.check_circle_rounded,
-                    color: Color(0xFF16A34A),
-                    size: 16,
-                  ),
-                  const SizedBox(width: 4),
-                  const Text(
-                    'Preview',
-                    style: TextStyle(
-                      color: Color(0xFF15803D),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
                 ],
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-              child: Align(
-                alignment: Alignment.centerRight,
+              child: SizedBox(
+                width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: downloading ? null : onDownload,
                   icon: downloading
@@ -1288,12 +3852,13 @@ class _PayslipCard extends StatelessWidget {
                           height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.download_rounded, size: 17),
+                      : const FtAppIcon(Icons.download_rounded, size: 17),
                   label: Text(downloading ? 'Preparing…' : 'Download'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF1454D1),
-                    side: const BorderSide(color: Color(0xFFB8CCF7)),
+                    foregroundColor: const Color(0xFF1768F2),
+                    side: const BorderSide(color: Color(0xFF1768F2)),
                     visualDensity: VisualDensity.compact,
+                    minimumSize: const Size.fromHeight(42),
                   ),
                 ),
               ),
@@ -1302,50 +3867,53 @@ class _PayslipCard extends StatelessWidget {
               data: Theme.of(context).copyWith(
                 dividerColor: const Color(0xFFE3EAF8),
                 colorScheme: Theme.of(context).colorScheme.copyWith(
-                      primary: const Color(0xFF1454D1),
+                      primary: const Color(0xFF1768F2),
                     ),
               ),
-              child: ExpansionTile(
-                tilePadding: const EdgeInsets.symmetric(horizontal: 14),
-                childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                title: const Text(
-                  'Salary breakdown',
-                  style: TextStyle(
-                    color: Color(0xFF10214A),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
+              child: Material(
+                color: Colors.transparent,
+                child: ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+                  childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                  title: const Text(
+                    'Salary breakdown',
+                    style: TextStyle(
+                      color: Color(0xFF10214A),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
+                  children: [
+                    _PayslipLine(
+                      label: 'Basic salary',
+                      value: _payslipCurrency(payslip.basicSalary),
+                    ),
+                    _PayslipLine(
+                      label: 'Housing allowance',
+                      value: _payslipCurrency(payslip.housingAllowance),
+                    ),
+                    _PayslipLine(
+                      label: 'Other allowances',
+                      value: _payslipCurrency(payslip.otherAllowances),
+                    ),
+                    const Divider(height: 18),
+                    _PayslipLine(
+                      label: 'Total earnings',
+                      value: _payslipCurrency(payslip.totalEarnings),
+                      strong: true,
+                    ),
+                    _PayslipLine(
+                      label: 'Deductions',
+                      value: _payslipCurrency(payslip.deductions),
+                    ),
+                    const Divider(height: 18),
+                    _PayslipLine(
+                      label: 'Net salary',
+                      value: _payslipCurrency(payslip.netSalary),
+                      strong: true,
+                    ),
+                  ],
                 ),
-                children: [
-                  _PayslipLine(
-                    label: 'Basic salary',
-                    value: _payslipCurrency(payslip.basicSalary),
-                  ),
-                  _PayslipLine(
-                    label: 'Housing allowance',
-                    value: _payslipCurrency(payslip.housingAllowance),
-                  ),
-                  _PayslipLine(
-                    label: 'Other allowances',
-                    value: _payslipCurrency(payslip.otherAllowances),
-                  ),
-                  const Divider(height: 18),
-                  _PayslipLine(
-                    label: 'Total earnings',
-                    value: _payslipCurrency(payslip.totalEarnings),
-                    strong: true,
-                  ),
-                  _PayslipLine(
-                    label: 'Deductions',
-                    value: _payslipCurrency(payslip.deductions),
-                  ),
-                  const Divider(height: 18),
-                  _PayslipLine(
-                    label: 'Net salary',
-                    value: _payslipCurrency(payslip.netSalary),
-                    strong: true,
-                  ),
-                ],
               ),
             ),
           ],
@@ -1382,7 +3950,7 @@ class _PayslipLine extends StatelessWidget {
               value,
               style: TextStyle(
                 color:
-                    strong ? const Color(0xFF0B4DB3) : const Color(0xFF10214A),
+                    strong ? const Color(0xFF1768F2) : const Color(0xFF10214A),
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -1398,7 +3966,11 @@ class _HrmBrandTitle extends StatelessWidget {
   Widget build(BuildContext context) => const Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.location_on_rounded, size: 28),
+          FtAppIcon(
+            Icons.location_on_rounded,
+            size: 28,
+            color: Color(0xFF1768F2),
+          ),
           SizedBox(width: 7),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1429,7 +4001,7 @@ class _HrmHeroCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: const Color(0xFFDCE6FB)),
           boxShadow: const [
@@ -1449,7 +4021,7 @@ class _HrmHeroCard extends StatelessWidget {
                 color: const Color(0xFFE8F0FF),
                 borderRadius: BorderRadius.circular(15),
               ),
-              child: Icon(icon, color: const Color(0xFF0B4DB3), size: 28),
+              child: FtAppIcon(icon, color: const Color(0xFF1768F2), size: 28),
             ),
             const SizedBox(width: 13),
             Expanded(
